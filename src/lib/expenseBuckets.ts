@@ -41,7 +41,7 @@ export type BucketEntry = {
   ownerUid: string;
   bucketId: string;
   bucketKind: BucketKind;
-  type: 'expense' | 'income' | 'adjust' | 'payment';
+  type: 'expense' | 'income' | 'adjust' | 'payment' | 'transfer';
   amount: number;
   delta: number; // what it did to the bucket's number
   description: string;
@@ -49,6 +49,7 @@ export type BucketEntry = {
   groupId?: string;
   groupName?: string;
   expenseId?: string;
+  transferId?: string; // transfer rows: both sides of one transfer share this
   date: string; // yyyy-mm-dd
   time?: string;
   month: string; // yyyy-mm
@@ -204,6 +205,22 @@ export async function payCardBill(bucket: Bucket, paid: number) {
     ownerUid: bucket.ownerUid, bucketId: bucket.id, bucketKind: bucket.kind, type: 'payment', amount: p, delta: -p,
     description: 'Card bill paid', date: today, month: today.slice(0, 7), createdAt: nowIso(),
   });
+  await batch.commit();
+}
+
+// Move money between two of the person's own buckets (cash withdrawal, deposit, wallet top-up, card bill). Not an expense: it only changes the two
+// balances and leaves a row in each bucket's log. A card can only be the destination (it lowers what is owed). Both sides are written in one batch.
+export async function transferBetweenBuckets(from: Bucket, to: Bucket, amount: number, date: string, note?: string) {
+  const a = Math.abs(Number(amount) || 0);
+  if (!(a > 0) || from.id === to.id || isCard(from.kind) || from.currency !== to.currency) throw new Error('invalid transfer');
+  const transferId = doc(collection(db, 'bucketEntries')).id;
+  const batch = writeBatch(db);
+  const base = { ownerUid: from.ownerUid, type: 'transfer', amount: a, transferId, date, month: monthOf(date), createdAt: nowIso() };
+  const n = (note || '').trim().slice(0, 80);
+  batch.update(doc(db, 'expenseBuckets', from.id), { balance: increment(-a), updatedAt: nowIso() });
+  batch.update(doc(db, 'expenseBuckets', to.id), { balance: increment(isCard(to.kind) ? -a : a), updatedAt: nowIso() });
+  batch.set(doc(collection(db, 'bucketEntries')), { ...base, bucketId: from.id, bucketKind: from.kind, delta: -a, description: `Transfer to ${to.name}${n ? ` · ${n}` : ''}` });
+  batch.set(doc(collection(db, 'bucketEntries')), { ...base, bucketId: to.id, bucketKind: to.kind, delta: isCard(to.kind) ? -a : a, description: `${isCard(to.kind) ? 'Card bill paid from' : 'Transfer from'} ${from.name}${n ? ` · ${n}` : ''}` });
   await batch.commit();
 }
 

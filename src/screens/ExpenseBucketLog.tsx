@@ -54,6 +54,7 @@ export default function ExpenseBucketLog() {
   const icon = (e: BucketEntry) => {
     if (e.type === 'adjust') return '⚖️';
     if (e.type === 'payment') return '✅';
+    if (e.type === 'transfer') return '🔁';
     const list: any[] = e.type === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
     return list.find((c) => c.id === e.category)?.icon || '🧾';
   };

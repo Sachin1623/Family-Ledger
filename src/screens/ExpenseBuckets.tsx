@@ -6,7 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { useLook } from '../lib/look';
 import { CURRENCY_SYMBOLS, formatAmountCompact, getCurrencySymbol, type NumberSystem } from '../lib/constants';
 import {
-  BUCKET_KINDS, Bucket, BucketKind, createBucket, deleteBucket, isCard, kindInfo, payCardBill, setBucketBalance, updateBucketDetails, useBuckets,
+  BUCKET_KINDS, Bucket, BucketKind, createBucket, deleteBucket, isCard, kindInfo, payCardBill, setBucketBalance, transferBetweenBuckets, updateBucketDetails, useBuckets,
 } from '../lib/expenseBuckets';
 
 // Expense Buckets: the places your money comes from (bank accounts, UPI wallets, credit cards, cash). Add, rename, change the balance, delete.
@@ -19,7 +19,7 @@ const parseMoney = (v: string): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 
-type SheetState = { mode: 'new' } | { mode: 'edit'; bucket: Bucket; focus?: 'balance' } | { mode: 'bill'; bucket: Bucket } | null;
+type SheetState = { mode: 'new' } | { mode: 'edit'; bucket: Bucket; focus?: 'balance' } | { mode: 'bill'; bucket: Bucket } | { mode: 'transfer'; from?: Bucket; to?: Bucket } | null;
 
 export default function ExpenseBuckets() {
   const { user, profile } = useAuth();
@@ -53,6 +53,12 @@ export default function ExpenseBuckets() {
           <span className="material-symbols-outlined text-[18px]">receipt_long</span>Log
         </button>
       </div>
+
+      {buckets.length >= 2 && buckets.some((b) => !isCard(b.kind)) && (
+        <button type="button" onClick={() => setSheet({ mode: 'transfer' })} className="w-full h-11 rounded-2xl bg-white border border-border-subtle text-sm font-extrabold text-primary flex items-center justify-center gap-2 active:scale-[0.98]">
+          <span className="material-symbols-outlined text-[20px]">swap_horiz</span>Transfer between buckets
+        </button>
+      )}
 
       {totals.length > 0 && (
         <div className="bg-white rounded-2xl border border-border-subtle p-4 space-y-2">
@@ -114,6 +120,7 @@ export default function ExpenseBuckets() {
               </div>
               <div className="flex flex-wrap gap-2">
                 <button type="button" onClick={() => setSheet({ mode: 'edit', bucket: b, focus: 'balance' })} className="h-9 px-3 rounded-xl bg-primary text-white text-xs font-extrabold active:scale-95">{card ? 'Update spent' : 'Update balance'}</button>
+                {buckets.length >= 2 && <button type="button" onClick={() => setSheet(card ? { mode: 'transfer', to: b } : { mode: 'transfer', from: b })} className="h-9 px-3 rounded-xl bg-white border border-border-subtle text-xs font-extrabold text-primary active:scale-95">{card ? 'Pay from a bucket' : 'Transfer'}</button>}
                 {card && <button type="button" onClick={() => setSheet({ mode: 'bill', bucket: b })} className="h-9 px-3 rounded-xl bg-white border border-border-subtle text-xs font-extrabold text-primary active:scale-95">I paid the bill</button>}
                 <button type="button" onClick={() => navigate(`/buckets/log?b=${b.id}`)} className="h-9 px-3 rounded-xl bg-white border border-border-subtle text-xs font-extrabold text-primary active:scale-95">View log</button>
               </div>
@@ -129,6 +136,8 @@ export default function ExpenseBuckets() {
       {sheet && createPortal(
         sheet.mode === 'bill'
           ? <BillSheet bucket={sheet.bucket} aurora={aurora} onClose={() => setSheet(null)} />
+          : sheet.mode === 'transfer'
+          ? <TransferSheet buckets={buckets} initFrom={sheet.from} initTo={sheet.to} aurora={aurora} onClose={() => setSheet(null)} />
           : <React.Fragment key={sheet.mode === 'edit' ? sheet.bucket.id : 'new'}><BucketSheet state={sheet} aurora={aurora} defaultCurrency={profile?.currency || 'INR'} uid={user?.uid || ''} onClose={() => setSheet(null)} /></React.Fragment>,
         document.body,
       )}
@@ -162,7 +171,7 @@ const primaryBtn = (aurora: boolean) => clsx('w-full h-12 rounded-2xl font-extra
   aurora ? 'text-[#06201c]' : 'bg-primary text-white');
 const primaryStyle = (aurora: boolean): React.CSSProperties | undefined => (aurora ? { background: 'linear-gradient(135deg,#5EEAD4,#38bdf8)' } : undefined);
 
-function BucketSheet({ state, aurora, defaultCurrency, uid, onClose }: { state: Exclude<SheetState, null | { mode: 'bill' }>; aurora: boolean; defaultCurrency: string; uid: string; onClose: () => void }) {
+function BucketSheet({ state, aurora, defaultCurrency, uid, onClose }: { state: Exclude<SheetState, null | { mode: 'bill' } | { mode: 'transfer'; from?: Bucket; to?: Bucket }>; aurora: boolean; defaultCurrency: string; uid: string; onClose: () => void }) {
   const editing = state.mode === 'edit' ? state.bucket : null;
   const [name, setName] = useState(editing?.name || '');
   const [kind, setKind] = useState<BucketKind>(editing?.kind || 'bank');
@@ -295,6 +304,118 @@ function BillSheet({ bucket, aurora, onClose }: { bucket: Bucket; aurora: boolea
       </div>
       {error && <p className={clsx('text-xs font-bold', aurora ? 'text-[#ff8fa3]' : 'text-error')}>{error}</p>}
       <button type="button" onClick={save} disabled={busy} className={primaryBtn(aurora)} style={primaryStyle(aurora)}>{busy ? 'Saving…' : 'Save payment'}</button>
+    </Shell>
+  );
+}
+
+
+// ---- transfer between buckets: cash withdrawal, deposit, wallet top-up, card bill ----
+const PRESETS: { id: string; label: string; icon: string; from: BucketKind[]; to: BucketKind[] }[] = [
+  { id: 'withdraw', label: 'Cash withdrawal', icon: 'atm', from: ['bank', 'upi'], to: ['cash'] },
+  { id: 'deposit', label: 'Cash deposit', icon: 'savings', from: ['cash'], to: ['bank'] },
+  { id: 'wallet', label: 'Top up wallet', icon: 'account_balance_wallet', from: ['bank'], to: ['upi'] },
+  { id: 'bill', label: 'Pay card bill', icon: 'credit_card', from: ['bank', 'upi', 'cash'], to: ['card'] },
+];
+
+function TransferSheet({ buckets, initFrom, initTo, aurora, onClose }: { buckets: Bucket[]; initFrom?: Bucket; initTo?: Bucket; aurora: boolean; onClose: () => void }) {
+  const { profile } = useAuth();
+  const sources = buckets.filter((b) => !isCard(b.kind));
+  const [fromId, setFromId] = useState(initFrom?.id || (initTo ? sources.find((b) => b.id !== initTo.id && b.currency === initTo.currency)?.id : undefined) || sources[0]?.id || '');
+  const [toId, setToId] = useState(initTo?.id || buckets.find((b) => b.id !== (initFrom?.id || sources[0]?.id))?.id || '');
+  const [preset, setPreset] = useState('');
+  const [amount, setAmount] = useState('');
+  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const from = buckets.find((b) => b.id === fromId);
+  const to = buckets.find((b) => b.id === toId);
+  const ns = profile?.numberSystem as NumberSystem | undefined;
+  const amt = parseMoney(amount);
+  const fmt = (n: number, cur?: string) => `${n < 0 ? '−' : ''}${getCurrencySymbol(cur)}${formatAmountCompact(Math.abs(n), cur, ns)}`;
+
+  const pickPreset = (id: string) => {
+    const pr = PRESETS.find((x) => x.id === id)!;
+    setPreset(id);
+    const f = (from && pr.from.includes(from.kind) ? from : sources.find((b) => pr.from.includes(b.kind)));
+    const t = buckets.find((b) => pr.to.includes(b.kind) && b.id !== f?.id && (!f || b.currency === f.currency)) || buckets.find((b) => pr.to.includes(b.kind) && b.id !== f?.id);
+    if (f) setFromId(f.id);
+    if (t) setToId(t.id);
+  };
+  const swap = () => {
+    if (!from || !to || isCard(to.kind)) return;
+    setFromId(to.id); setToId(from.id); setPreset('');
+  };
+
+  const sameCur = !from || !to || from.currency === to.currency;
+  const afterFrom = from && amt && amt > 0 ? from.balance - amt : null;
+  const afterTo = to && amt && amt > 0 ? to.balance + (isCard(to.kind) ? -amt : amt) : null;
+
+  const save = async () => {
+    setError('');
+    if (!from || !to) { setError('Pick both buckets.'); return; }
+    if (from.id === to.id) { setError('Choose two different buckets.'); return; }
+    if (!sameCur) { setError('Both buckets must use the same currency.'); return; }
+    if (amt == null || amt <= 0) { setError('Enter the amount to move.'); return; }
+    setBusy(true);
+    try { await transferBetweenBuckets(from, to, amt, date, note); onClose(); }
+    catch (e) { console.error('transfer failed', e); setError('Could not save. Check your connection and try again.'); setBusy(false); }
+  };
+
+  const bucketCard = (label: string, id: string, setId: (v: string) => void, options: Bucket[], b?: Bucket, after?: number | null) => (
+    <div className={clsx('flex-1 min-w-0 rounded-2xl border p-3', aurora ? 'border-[#5EEAD4]/60 bg-[#5EEAD4]/10' : 'border-primary/40 bg-primary/5')}>
+      <p className={clsx('text-[10px] font-extrabold tracking-wider', aurora ? 'text-[#98A2C3]' : 'text-text-muted')}>{label}</p>
+      <select value={id} onChange={(e) => { setId(e.target.value); setPreset(''); }} className="w-full bg-transparent text-sm font-extrabold outline-none mt-1 truncate">
+        {options.map((o) => <option key={o.id} value={o.id} style={{ color: '#111', background: '#fff' }}>{kindInfo(o.kind).icon} {o.name}</option>)}
+      </select>
+      {b && (
+        <p className={clsx('text-[11px] font-bold mt-0.5', aurora ? 'text-[#98A2C3]' : 'text-text-muted')}>
+          {isCard(b.kind) ? 'Spent ' : ''}{fmt(b.balance, b.currency)}{after != null ? ` → ${fmt(after, b.currency)}` : ''}
+        </p>
+      )}
+    </div>
+  );
+
+  return (
+    <Shell aurora={aurora} title="Transfer" onClose={onClose}>
+      <div className="grid grid-cols-4 gap-2">
+        {PRESETS.map((pr) => (
+          <button key={pr.id} type="button" onClick={() => pickPreset(pr.id)}
+            className={clsx('rounded-2xl border py-2.5 px-1 flex flex-col items-center gap-1 active:scale-95', preset === pr.id ? (aurora ? 'border-[#5EEAD4] bg-[#5EEAD4]/12' : 'border-primary bg-primary/10') : (aurora ? 'border-white/12 bg-white/5' : 'border-border-subtle bg-white'))}>
+            <span className={clsx('material-symbols-outlined text-[22px]', aurora ? 'text-[#5EEAD4]' : 'text-primary')}>{pr.icon}</span>
+            <span className="text-[10px] font-extrabold leading-tight text-center">{pr.label}</span>
+          </button>
+        ))}
+      </div>
+
+      <div className="text-center">
+        <label className={labelCls(aurora)}>Amount</label>
+        <input value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.,]/g, ''))} inputMode="decimal" placeholder={`${getCurrencySymbol(from?.currency)}0`} autoFocus
+          className={clsx('w-full bg-transparent text-center text-4xl font-black outline-none', aurora ? 'placeholder:text-[#98A2C3]/50' : 'placeholder:text-text-muted/50')} style={aurora ? { fontFamily: "'Sora','Work Sans',sans-serif" } : undefined} />
+      </div>
+
+      <div className="relative flex gap-3">
+        {bucketCard('FROM', fromId, setFromId, sources, from, afterFrom)}
+        <button type="button" onClick={swap} disabled={!to || isCard(to.kind)} aria-label="Swap"
+          className={clsx('absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full border flex items-center justify-center disabled:opacity-40 active:scale-95', aurora ? 'bg-[#121a33] border-[#5EEAD4]/60 text-[#5EEAD4]' : 'bg-white border-primary/40 text-primary')}>
+          <span className="material-symbols-outlined text-[18px]">swap_horiz</span>
+        </button>
+        {bucketCard('TO', toId, setToId, buckets.filter((b) => b.id !== fromId), to, afterTo)}
+      </div>
+      <p className={clsx('text-[11px] font-bold text-center', aurora ? 'text-[#98A2C3]' : 'text-text-muted')}>Not counted as an expense. It shows only in the bucket logs.</p>
+
+      {!sameCur && <p className={clsx('text-xs font-bold', aurora ? 'text-[#FFB38A]' : 'text-error')}>These two buckets use different currencies. Transfers need the same currency.</p>}
+      {from && amt != null && amt > from.balance && sameCur && (
+        <p className={clsx('text-xs font-bold rounded-xl px-3 py-2', aurora ? 'bg-[#FFB38A]/12 text-[#FFB38A]' : 'bg-amber-50 text-amber-700')}>{from.name} has {fmt(from.balance, from.currency)}, less than this amount. You can still save it.</p>
+      )}
+
+      <div className="grid grid-cols-[1fr_1.4fr] gap-2">
+        <input type="date" value={date} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setDate(e.target.value || date)} className={clsx(fieldCls(aurora), 'text-sm')} />
+        <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={60} placeholder="Note (optional)" className={clsx(fieldCls(aurora), 'text-sm')} />
+      </div>
+
+      {error && <p className={clsx('text-xs font-bold', aurora ? 'text-[#ff8fa3]' : 'text-error')}>{error}</p>}
+      <button type="button" onClick={save} disabled={busy} className={primaryBtn(aurora)} style={primaryStyle(aurora)}>{busy ? 'Saving…' : 'Save transfer'}</button>
     </Shell>
   );
 }
