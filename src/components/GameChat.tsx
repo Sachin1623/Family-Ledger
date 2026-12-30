@@ -1,5 +1,6 @@
 import { pushModalBackHandler, popModalBackHandler } from '../lib/modalBackHandler';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { addDoc, arrayRemove, arrayUnion, collection, deleteDoc, doc, orderBy, query, setDoc, updateDoc, where } from 'firebase/firestore';
 import { useCollection, useDocument } from 'react-firebase-hooks/firestore';
 import { isPresenceOnline, lastSeenLabel } from '../lib/presence';
@@ -599,7 +600,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
     onContextMenu: (e: React.MouseEvent) => { e.preventDefault(); cancelHold(); setMenuForId(id); },
   });
 
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-[280] flex items-end sm:items-center justify-center p-0 sm:p-4">
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm hidden sm:block" onClick={onClose} />
       <div className={`relative w-full h-full sm:h-[640px] sm:max-h-full sm:max-w-md bg-white sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden pt-[env(safe-area-inset-top)] sm:pt-0${aurora ? ' fl-aurora-sheet fl-aurora-chat' : ''}`}>
@@ -834,5 +835,5 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
         )}
       </div>
     </div>
-  );
+    , document.body);
 };

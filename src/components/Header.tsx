@@ -256,7 +256,7 @@ export default function Header() {
       // anything narrower than that, not the primary fit strategy.
       "sticky top-0 z-50 border-b px-3 pt-[calc(0.5rem+env(safe-area-inset-top))] pb-2 flex items-center justify-between min-h-[60px] transition-colors overflow-x-auto no-scrollbar",
       shopMode ? "bg-[#7C3AED]/5 border-[#7C3AED]/20" : "bg-white border-border-subtle",
-      look === 'aurora' && (isHome || location.pathname.startsWith('/buckets') || location.pathname.startsWith('/settlements') || location.pathname === '/goals') && !shopMode && 'fl-aurora-header',
+      look === 'aurora' && (isHome || location.pathname.startsWith('/buckets') || location.pathname.startsWith('/settlements') || location.pathname === '/goals' || location.pathname === '/chat') && !shopMode && 'fl-aurora-header',
     )}>
       {/* `shrink-0` here is load-bearing — without it, this side has no protection against the
           right-hand icon cluster's natural width, and flexbox squeezes THIS side (specifically

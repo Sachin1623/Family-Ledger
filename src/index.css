@@ -377,3 +377,20 @@ html[data-fl-look="aurora"] .fl-aurora-chat .bg-teal-700 { background-image: lin
 html[data-fl-look="aurora"] .fl-aurora-chat input[class*="bg-slate-100"] { color: #EEF2FF; }
 html[data-fl-look="aurora"] .fl-aurora-chat .bg-white.rounded-full.shadow-lg { background-color: #16203d; }
 html[data-fl-look="aurora"] .fl-aurora-chat [class*="bg-white/80"] { background-color: rgba(255, 255, 255, 0.12); color: #B8C2E8; box-shadow: none; }
+
+/* Hard-coded light row/chip backgrounds used around the app (e.g. the expense rows inside a Home group tile) go see-through in Aurora,
+   otherwise the light text inherited from Home lands on a light box and disappears. */
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add, .fl-aurora-sheet) :is([class*="bg-[#f3f5f7]"], [class*="bg-[#f6f8fa]"], [class*="bg-[#f8fafc]"], [class*="bg-[#f1f5f9]"], [class*="bg-[#eaf0f3]"], [class*="bg-[#fafafa]"], [class*="bg-[#f5f5f5]"], [class*="bg-[#f4f6f8]"]) {
+  background-color: rgba(255, 255, 255, 0.07);
+}
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add, .fl-aurora-sheet) [class*="bg-[#e4f5ec]"] { background-color: rgba(94, 234, 212, 0.16); }
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) [class*="text-[#0F7A38]"] { color: #6ee7b7; }
+
+/* chat, design C: teal-outlined messages from me, flat messages from others with a teal bar, docked input */
+html[data-fl-look="aurora"] .fl-aurora-chat [style*="#0f766e,#0e4f5c"]:not(.shrink-0) { background: rgba(94, 234, 212, 0.16) !important; border: 1px solid rgba(94, 234, 212, 0.4); color: #EEF2FF; box-shadow: none; }
+html[data-fl-look="aurora"] .fl-aurora-chat div.shrink-0[style*="#0f766e,#0e4f5c"] { background: linear-gradient(180deg, rgba(94, 234, 212, 0.16), rgba(9, 14, 31, 0.92)) !important; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+html[data-fl-look="aurora"] .fl-aurora-chat .bg-white.text-slate-900 { background-color: rgba(255, 255, 255, 0.06); border-left: 3px solid #5EEAD4; border-radius: 8px 17px 17px 8px; color: #EEF2FF; }
+html[data-fl-look="aurora"] .fl-aurora-chat .text-slate-900[style*="background-color"]:not(.bg-white) { background-color: rgba(255, 255, 255, 0.06) !important; border: 1px solid rgba(255, 255, 255, 0.1) !important; border-left: 3px solid #5EEAD4 !important; color: #EEF2FF; }
+html[data-fl-look="aurora"] .fl-aurora-chat p.text-\[10px\].font-black[style*="color"] { filter: brightness(1.8) saturate(1.2); }
+html[data-fl-look="aurora"] .fl-aurora-chat .border-t.border-slate-100.bg-white { background-color: rgba(9, 14, 31, 0.96); }
+html[data-fl-look="aurora"] .fl-aurora-chat .bg-white\/80, html[data-fl-look="aurora"] .fl-aurora-chat [class*="bg-white/80"] { background-color: rgba(255, 255, 255, 0.1); color: #B8C2E8; }
