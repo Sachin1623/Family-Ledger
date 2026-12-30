@@ -242,7 +242,10 @@ html[data-fl-look="aurora"] .fl-au-hide { display: none; }
 .fl-bk-chips::-webkit-scrollbar { display: none; }
 .fl-bk-chip { flex: none; font-size: 11px; font-weight: 700; padding: 5px 9px; border-radius: 99px; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.1); white-space: nowrap; }
 .fl-bk-chip em { font-style: normal; font-weight: 800; color: #5EEAD4; margin-left: 3px; }
-.fl-bk-empty { font-size: 12px; font-weight: 700; color: #98A2C3; padding: 8px 0 2px; }
+.fl-bk-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 10px 0 2px; font-size: 12px; font-weight: 600; line-height: 1.45; color: #98A2C3; }
+.fl-bk-empty b { font-size: 15px; font-weight: 800; color: #EEF2FF; }
+.fl-bk-empty em { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 9px 14px; border-radius: 12px; background: linear-gradient(135deg, #5EEAD4, #38bdf8); color: #062a2a; font-style: normal; font-weight: 800; font-size: 12px; }
+.fl-bk-empty em .material-symbols-outlined { font-size: 16px; }
 .fl-ring-gear { flex: none; width: 26px; height: 26px; margin: -4px -6px -4px 0; display: flex; align-items: center; justify-content: center; border-radius: 9px; background: rgba(255,255,255,.1); color: #EEF2FF; }
 .fl-ring-gear .material-symbols-outlined { font-size: 16px; }
 button.fl-tile:active, .fl-pill:active, .fl-streak:active { transform: scale(0.98); }

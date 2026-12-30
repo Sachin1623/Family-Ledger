@@ -201,7 +201,11 @@ export default function AuroraBento() {
       <div className="fl-tile fl-tile-buckets" role="button" tabIndex={0} aria-label="Expense buckets" onClick={open('/buckets?from=home')} onKeyDown={(e) => { if (e.key === 'Enter') navigate('/buckets?from=home'); }}>
         <span className="fl-tile-k fl-ring-k"><span className="fl-ring-name">EXPENSE BUCKETS</span><span className="fl-bk-go">{buckets.length ? 'Manage ›' : 'Set up ›'}</span></span>
         {buckets.length === 0 ? (
-          <span className="fl-bk-empty">👛 Track your bank, UPI, card and cash balances. Add a bucket</span>
+          <span className="fl-bk-empty">
+            <b>Where your money lives</b>
+            <span>Add your bank, UPI, cash and cards as buckets. Every expense you add is taken from a bucket, so you always know what you can actually spend.</span>
+            <em><span className="material-symbols-outlined">add</span>Add your first bucket</em>
+          </span>
         ) : (
           <>
             <span className="fl-bk-main">
