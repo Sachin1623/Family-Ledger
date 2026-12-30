@@ -12,6 +12,7 @@ import { FinancialAccount, decryptAccountsList } from '../lib/accounts';
 import { useFriendships } from '../lib/useFriendships';
 import { useFamilies } from '../lib/useFamilies';
 import { useReportsSharing } from '../lib/useReportsSharing';
+import { useLook } from '../lib/look';
 
 // Reports & Timeline (Horizon View) — a chronological ladder of every active goal's projected
 // completion, plus total accumulated + total-still-targeted wealth. Two view modes, driven by the
@@ -34,6 +35,7 @@ import { useReportsSharing } from '../lib/useReportsSharing';
 export default function GoalReports({ embedded = false, viewingUid: viewingUidProp }: { embedded?: boolean; viewingUid?: string } = {}) {
   const { user, profile } = useAuth();
   const { t } = useLanguage();
+  const aurora = useLook() === 'aurora';
   const navigate = useNavigate();
 
   const { saving: savingShare, save: saveReportsShare } = useReportsSharing(user?.uid);
@@ -215,9 +217,10 @@ export default function GoalReports({ embedded = false, viewingUid: viewingUidPr
     return { rows, ticks };
   }, [chartMarkers, todayFrac]);
   const barTone = (m: { isProjected: boolean; isReached: boolean; monthsBehindTarget: number | null }) => {
-    if (m.isReached || (m.monthsBehindTarget !== null && m.monthsBehindTarget <= 0)) return { fill: 'bg-success', frame: 'border-success bg-success/10', text: 'text-success' };
-    if (m.monthsBehindTarget !== null) return { fill: 'bg-warning', frame: 'border-warning bg-warning/10', text: 'text-warning' };
-    return { fill: 'bg-primary', frame: 'border-primary/50 bg-primary/10', text: 'text-primary' };
+    if (m.isReached) return { fill: 'bg-success', frame: 'border-success bg-success/10', text: 'text-success', hex: '#34d399' };
+    if (m.monthsBehindTarget !== null && m.monthsBehindTarget <= 0) return { fill: 'bg-success', frame: 'border-success bg-success/10', text: 'text-success', hex: '#5EEAD4' };
+    if (m.monthsBehindTarget !== null) return { fill: 'bg-warning', frame: 'border-warning bg-warning/10', text: 'text-warning', hex: '#FFB38A' };
+    return { fill: 'bg-primary', frame: 'border-primary/50 bg-primary/10', text: 'text-primary', hex: '#7DD3FC' };
   };
 
   const totalAccumulatedMinor = reportableGoals.reduce((s, g) => s + goalTotalMinor(g), 0);
@@ -277,7 +280,7 @@ export default function GoalReports({ embedded = false, viewingUid: viewingUidPr
       : null;
     return (
       <div key={goal.id} className="relative cursor-pointer" onClick={() => navigate(`/goals/${goal.id}?from=reports`)}>
-        <span className={clsx('absolute -left-6 top-1 w-4 h-4 rounded-full border-2 border-white shadow', reachedDate ? 'bg-success' : projected ? 'bg-primary' : 'bg-border-subtle')} />
+        <span className={clsx('absolute -left-6 top-1 w-4 h-4 rounded-full border-2 shadow', aurora ? 'border-[#0c1226]' : 'border-white', reachedDate ? 'bg-success' : projected ? 'bg-primary' : 'bg-border-subtle')} />
         <div className="bg-white rounded-xl border border-border-subtle shadow-sm p-3 flex items-center gap-3">
           <span className="text-xl shrink-0">{goal.icon || '🎯'}</span>
           <div className="flex-1 min-w-0">
@@ -315,7 +318,7 @@ export default function GoalReports({ embedded = false, viewingUid: viewingUidPr
   };
 
   return (
-    <div className={embedded ? 'space-y-5' : 'p-4 md:p-8 max-w-2xl mx-auto space-y-5 pb-24 md:pb-24'}>
+    <div className={clsx(embedded ? 'space-y-5' : 'p-4 md:p-8 max-w-2xl mx-auto space-y-5 pb-24 md:pb-24', aurora && !embedded && 'fl-aurora-home')}>
       {!embedded && (
         <div className="flex items-center justify-between">
           <h1 className="text-xl font-bold text-primary">{t('goals.reportsTitle')}</h1>
@@ -328,13 +331,38 @@ export default function GoalReports({ embedded = false, viewingUid: viewingUidPr
       {isOwnView && (
         <button
           type="button" onClick={openSharePicker}
-          className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border border-primary/20 bg-primary/5 text-primary text-xs font-bold"
+          className={clsx('w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border text-xs font-bold', aurora ? 'border-[#5EEAD4]/35 bg-[#5EEAD4]/10 text-[#5EEAD4]' : 'border-primary/20 bg-primary/5 text-primary')}
         >
           <span className="material-symbols-outlined text-[16px]">share</span>
           {(profile?.reportsSharedWith || []).length > 0 ? t('goals.reportsSharedCount', { count: (profile?.reportsSharedWith || []).length }) : t('goals.shareMyReports')}
         </button>
       )}
 
+      {aurora ? (() => {
+        const pct = totalTargetMinor > 0 ? Math.min(100, Math.round((totalAccumulatedMinor / totalTargetMinor) * 100)) : 0;
+        const r = 37; const c = 2 * Math.PI * r;
+        const sym = currencySymbol;
+        const cur = reportableGoals[0]?.currency;
+        return (
+          <div className="bg-white rounded-2xl border border-border-subtle p-4 flex items-center gap-4">
+            <div className="relative w-[84px] h-[84px] shrink-0">
+              <svg width="84" height="84" viewBox="0 0 84 84">
+                <g fill="none" strokeWidth="10" strokeLinecap="round">
+                  <circle cx="42" cy="42" r={r} stroke="rgba(255,255,255,0.1)" />
+                  <circle cx="42" cy="42" r={r} stroke="#5EEAD4" strokeDasharray={`${(c * pct) / 100} ${c}`} transform="rotate(-90 42 42)" />
+                </g>
+              </svg>
+              <span className="absolute inset-0 flex items-center justify-center text-lg font-black text-on-surface">{pct}%</span>
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-bold text-text-muted">{t('goals.totalAccumulated')}</p>
+              <p className="text-2xl font-black text-success leading-tight">{sym}{formatAmountCompact(fromMinorUnits(totalAccumulatedMinor), cur, profile?.numberSystem)}</p>
+              <p className="text-xs font-bold text-text-muted mt-1">{t('goals.totalTargeted')} <span className="text-on-surface font-black">{sym}{formatAmountCompact(fromMinorUnits(totalTargetMinor), cur, profile?.numberSystem)}</span></p>
+              {completedCount > 0 && <p className="text-[11px] font-black text-success mt-1.5">{t('goals.completedCount', { count: completedCount })}</p>}
+            </div>
+          </div>
+        );
+      })() : (
       <div className="bg-white rounded-2xl border border-border-subtle shadow-sm p-4 flex items-center justify-between gap-3">
         <span className="text-xs font-bold text-text-muted">
           {t('goals.totalAccumulated')} <span className="text-success font-black">{currencySymbol}{formatAmountCompact(fromMinorUnits(totalAccumulatedMinor), reportableGoals[0]?.currency, profile?.numberSystem)}</span>
@@ -343,8 +371,9 @@ export default function GoalReports({ embedded = false, viewingUid: viewingUidPr
           {t('goals.totalTargeted')} <span className="text-primary font-black">{currencySymbol}{formatAmountCompact(fromMinorUnits(totalTargetMinor), reportableGoals[0]?.currency, profile?.numberSystem)}</span>
         </span>
       </div>
+      )}
 
-      {completedCount > 0 && (
+      {!aurora && completedCount > 0 && (
         <p className="text-xs font-bold text-success text-center">{t('goals.completedCount', { count: completedCount })}</p>
       )}
 
@@ -353,7 +382,7 @@ export default function GoalReports({ embedded = false, viewingUid: viewingUidPr
       )}
 
       {roadmap && ledgersReady && (
-        <div className="rounded-2xl border border-primary-container/20 shadow-sm p-4 pt-3 space-y-2 bg-gradient-to-br from-primary-container/10 via-white to-success/10 overflow-hidden" data-tour="goals-horizon-chart">
+        <div className={clsx('rounded-2xl border p-4 pt-3 space-y-2 overflow-hidden', aurora ? 'bg-white border-border-subtle' : 'border-primary-container/20 shadow-sm bg-gradient-to-br from-primary-container/10 via-white to-success/10')} data-tour="goals-horizon-chart">
           <h2 className="text-sm font-bold text-primary">{t('goals.goalHorizonChart')}</h2>
           <div className="flex items-center justify-between text-[10px] font-bold text-text-muted">
             <span>{t('goals.chartToday')}</span>
@@ -381,23 +410,23 @@ export default function GoalReports({ embedded = false, viewingUid: viewingUidPr
                   <div className="flex items-baseline gap-1.5 pl-1.5 pr-0.5 mb-1">
                     <span className="text-xs font-bold text-on-surface truncate">{m.goal.icon || '🎯'} {m.goal.name}</span>
                     <span className="text-[10px] font-bold text-text-muted shrink-0">· {m.dateStr.slice(0, 7)}</span>
-                    <span className={clsx('ml-auto text-[10px] font-black shrink-0', tone.text)}>
+                    <span className={clsx('ml-auto text-[10px] font-black shrink-0', !aurora && tone.text)} style={aurora ? { color: tone.hex } : undefined}>
                       {m.isReached
                         ? t('goals.statusCompleted')
                         : `${m.progress}% · ${getCurrencySymbol(m.goal.currency)}${formatAmountCompact(fromMinorUnits(toGoMinor), m.goal.currency, profile?.numberSystem)} ${t('goals.toGo')}`}
                     </span>
                   </div>
-                  <div className={clsx('h-5 rounded-full border-[1.5px] overflow-hidden', tone.frame)} style={{ width: `${m.width}%`, minWidth: 56 }}>
-                    <div className={clsx('h-full rounded-full', tone.fill)} style={{ width: `${m.progress}%` }} />
+                  <div className={clsx('h-5 rounded-full border-[1.5px] overflow-hidden', !aurora && tone.frame)} style={aurora ? { width: `${m.width}%`, minWidth: 56, borderColor: `${tone.hex}99`, borderWidth: 1.5, borderStyle: 'solid' } : { width: `${m.width}%`, minWidth: 56 }}>
+                    <div className={clsx('h-full rounded-full', !aurora && tone.fill)} style={aurora ? { width: `${m.progress}%`, background: tone.hex } : { width: `${m.progress}%` }} />
                   </div>
                 </button>
               );
             })}
           </div>
           <div className="flex items-center gap-3 pt-1 flex-wrap">
-            <span className="flex items-center gap-1 text-[10px] text-text-muted"><span className="w-2 h-2 rounded-full bg-success inline-block" />{t('goals.onTrack')}</span>
-            <span className="flex items-center gap-1 text-[10px] text-text-muted"><span className="w-2 h-2 rounded-full bg-warning inline-block" />{t('goals.chartLegendBehind')}</span>
-            <span className="flex items-center gap-1 text-[10px] text-text-muted"><span className="w-2 h-2 rounded-full bg-primary inline-block" />{t('goals.chartLegendProjected')}</span>
+            <span className="flex items-center gap-1 text-[10px] text-text-muted"><span className="w-2 h-2 rounded-full bg-success inline-block" style={aurora ? { background: '#5EEAD4' } : undefined} />{t('goals.onTrack')}</span>
+            <span className="flex items-center gap-1 text-[10px] text-text-muted"><span className="w-2 h-2 rounded-full bg-warning inline-block" style={aurora ? { background: '#FFB38A' } : undefined} />{t('goals.chartLegendBehind')}</span>
+            <span className="flex items-center gap-1 text-[10px] text-text-muted"><span className="w-2 h-2 rounded-full bg-primary inline-block" style={aurora ? { background: '#7DD3FC', boxShadow: 'none' } : undefined} />{t('goals.chartLegendProjected')}</span>
             <span className="text-[10px] text-text-muted">{t('goals.chartFilledSaved')}</span>
           </div>
         </div>
