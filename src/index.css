@@ -407,3 +407,8 @@ html[data-fl-look="aurora"] .fl-aurora-chat .fl-chat-other .text-slate-400 { col
 
 /* sticky first columns (e.g. the Allocation table) must hide what scrolls under them, so they stay opaque */
 html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add, .fl-aurora-sheet) .sticky.bg-white { background-color: #121a30 !important; box-shadow: 8px 0 10px -6px rgba(0, 0, 0, 0.6); }
+
+/* Accounts tab (Aurora): gradient total, and pop-up sheets opened inside the page stay solid */
+html[data-fl-look="aurora"] .fl-aurora-home .fl-acc-total { background: linear-gradient(90deg, #5EEAD4, #FFB38A); -webkit-background-clip: text; background-clip: text; color: transparent; }
+html[data-fl-look="aurora"] .fl-aurora-home .fixed.inset-0 > .bg-white { background-color: #121a30 !important; }
+html[data-fl-look="aurora"] .fl-aurora-home .fixed.inset-0[class*="bg-[#f6f9fb]"] { background-color: #0c1226 !important; }

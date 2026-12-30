@@ -22,6 +22,7 @@ import { useFriendships } from '../lib/useFriendships';
 import { useFamilies } from '../lib/useFamilies';
 import ImageAttachments from '../components/ImageAttachments';
 import ImageLightbox from '../components/ImageLightbox';
+import { useLook } from '../lib/look';
 
 // Accounts — HDFC, ICICI-Self, ICICI-Wife, Zerodha, Groww, Coin, whatever the user actually holds
 // money in. Balances change ONLY through an explicit edit here or a Transfer Funds between two of
@@ -102,6 +103,7 @@ export default function AccountsHub({ embedded = false, onShowGoalsHelp, viewing
   const allAccounts = isViewingOther ? sharedWithMeAccounts.filter((a) => a.userId === viewingUid) : ownAccounts;
   const activeAccounts = allAccounts; // no archiving — every account the user creates stays visible
   const defaultCurrency = allAccounts[0]?.currency || 'INR';
+  const aurora = useLook() === 'aurora';
   const totalMinor = activeAccounts.reduce((s, a) => s + a.currentBalanceMinor, 0);
   // Same split every account tile already shows for itself (accountUnallocatedMinor), summed
   // across every account — same "no cross-currency conversion" simplification totalMinor above
@@ -802,21 +804,51 @@ export default function AccountsHub({ embedded = false, onShowGoalsHelp, viewing
         </div>
       )}
 
-      <div className="bg-[#06222f] text-white rounded-3xl p-5 shadow-sm">
-        <p className="text-[11px] font-extrabold tracking-[0.12em] uppercase text-[#5fe0c4]">{t('accounts.totalAcrossAccounts')}</p>
-        <p className="text-[34px] leading-tight font-extrabold mt-1">{getCurrencySymbol(defaultCurrency)}{formatAmountCompact(fromMinorUnits(totalMinor), defaultCurrency, profile?.numberSystem)}</p>
-        {activeAccounts.length > 0 && totalMinor > 0 && (
-          <>
-            <div className="h-2.5 rounded-full bg-white/15 overflow-hidden mt-3">
-              <div className="h-full rounded-full bg-[#10b394]" style={{ width: `${Math.max(0, Math.min(100, (totalAllocatedMinor / totalMinor) * 100))}%` }} />
-            </div>
-            <div className="flex items-center justify-between text-xs text-[#9fbccb] mt-2.5">
-              <span><b className="text-white">{getCurrencySymbol(defaultCurrency)}{formatAmountCompact(fromMinorUnits(totalAllocatedMinor), defaultCurrency, profile?.numberSystem)}</b> {t('accounts.allocatedToGoals').toLowerCase()}</span>
-              <span><b className="text-white">{getCurrencySymbol(defaultCurrency)}{formatAmountCompact(fromMinorUnits(totalUnallocatedMinor), defaultCurrency, profile?.numberSystem)}</b> {t('accounts.unallocated').toLowerCase()}</span>
-            </div>
-          </>
-        )}
-      </div>
+      {aurora ? (
+        <div className="bg-white rounded-3xl border border-border-subtle p-5">
+          <p className="text-[10px] font-extrabold tracking-[0.12em] uppercase text-text-muted">{t('accounts.totalAcrossAccounts')}</p>
+          <p className="text-[34px] leading-tight font-extrabold mt-1 fl-acc-total">{getCurrencySymbol(defaultCurrency)}{formatAmountCompact(fromMinorUnits(totalMinor), defaultCurrency, profile?.numberSystem)}</p>
+          {activeAccounts.length > 0 && totalMinor > 0 && (
+            <>
+              <div className="flex gap-[3px] h-3 mt-3">
+                {ACCOUNT_TYPES.map((tp, i) => {
+                  const sum = activeAccounts.filter((x) => x.type === tp.id).reduce((n, x) => n + x.currentBalanceMinor, 0);
+                  return sum > 0 ? <span key={tp.id} className="h-full rounded-full" style={{ width: `${(sum / totalMinor) * 100}%`, background: ['#5EEAD4', '#FFB38A', '#A78BFA', '#7DD3FC', '#F9A8D4', '#FDE68A'][i % 6] }} /> : null;
+                })}
+              </div>
+              <div className="flex flex-wrap gap-x-3 gap-y-1 mt-2.5">
+                {ACCOUNT_TYPES.map((tp, i) => {
+                  const sum = activeAccounts.filter((x) => x.type === tp.id).reduce((n, x) => n + x.currentBalanceMinor, 0);
+                  return sum > 0 ? (
+                    <span key={tp.id} className="text-[11px] font-semibold text-text-muted"><span style={{ color: ['#5EEAD4', '#FFB38A', '#A78BFA', '#7DD3FC', '#F9A8D4', '#FDE68A'][i % 6] }}>●</span> {t(`accounts.type.${tp.id}`)} getCurrencySymbol(defaultCurrency){formatAmountCompact(fromMinorUnits(sum), defaultCurrency, profile?.numberSystem)}</span>
+                  ) : null;
+                })}
+              </div>
+              <div className="h-px bg-white/10 my-3" />
+              <div className="flex items-center justify-between text-xs text-text-muted">
+                <span><b className="text-[14px] text-[#5EEAD4]">{getCurrencySymbol(defaultCurrency)}{formatAmountCompact(fromMinorUnits(totalAllocatedMinor), defaultCurrency, profile?.numberSystem)}</b> {t('accounts.allocatedToGoals').toLowerCase()}</span>
+                <span><b className="text-[14px] text-on-surface">{getCurrencySymbol(defaultCurrency)}{formatAmountCompact(fromMinorUnits(totalUnallocatedMinor), defaultCurrency, profile?.numberSystem)}</b> {t('accounts.unallocated').toLowerCase()}</span>
+              </div>
+            </>
+          )}
+        </div>
+      ) : (
+        <div className="bg-[#06222f] text-white rounded-3xl p-5 shadow-sm">
+          <p className="text-[11px] font-extrabold tracking-[0.12em] uppercase text-[#5fe0c4]">{t('accounts.totalAcrossAccounts')}</p>
+          <p className="text-[34px] leading-tight font-extrabold mt-1">{getCurrencySymbol(defaultCurrency)}{formatAmountCompact(fromMinorUnits(totalMinor), defaultCurrency, profile?.numberSystem)}</p>
+          {activeAccounts.length > 0 && totalMinor > 0 && (
+            <>
+              <div className="h-2.5 rounded-full bg-white/15 overflow-hidden mt-3">
+                <div className="h-full rounded-full bg-[#10b394]" style={{ width: `${Math.max(0, Math.min(100, (totalAllocatedMinor / totalMinor) * 100))}%` }} />
+              </div>
+              <div className="flex items-center justify-between text-xs text-[#9fbccb] mt-2.5">
+                <span><b className="text-white">{getCurrencySymbol(defaultCurrency)}{formatAmountCompact(fromMinorUnits(totalAllocatedMinor), defaultCurrency, profile?.numberSystem)}</b> {t('accounts.allocatedToGoals').toLowerCase()}</span>
+                <span><b className="text-white">{getCurrencySymbol(defaultCurrency)}{formatAmountCompact(fromMinorUnits(totalUnallocatedMinor), defaultCurrency, profile?.numberSystem)}</b> {t('accounts.unallocated').toLowerCase()}</span>
+              </div>
+            </>
+          )}
+        </div>
+      )}
 
       {/* Only when NOT embedded — inside GoalsHub's Accounts tab, the global FAB (Navigation.tsx)
           already becomes "New Account" while this tab is active, so a second button here would
@@ -842,77 +874,147 @@ export default function AccountsHub({ embedded = false, onShowGoalsHelp, viewing
           <p className="text-xs text-text-muted">{t('accounts.emptyDesc')}</p>
         </div>
       ) : (
-        <div className="space-y-4" data-tour="goals-accounts-list">
-          {ACCOUNT_TYPES.map((tp) => ({ tp, list: activeAccounts.filter((x) => x.type === tp.id) })).filter((g) => g.list.length > 0).map(({ tp, list }) => {
-            const sameCurrency = list.every((x) => x.currency === list[0].currency);
-            const subtotal = list.reduce((sum, x) => sum + x.currentBalanceMinor, 0);
-            return (
-              <div key={tp.id} className="space-y-2">
-                <div className="flex items-center justify-between px-1">
-                  <span className="text-[11px] font-extrabold tracking-[0.1em] uppercase text-text-muted">{t(`accounts.type.${tp.id}`)}</span>
-                  {sameCurrency && <span className="text-[11px] font-bold text-text-muted">{getCurrencySymbol(list[0].currency)}{formatAmountCompact(fromMinorUnits(subtotal), list[0].currency, profile?.numberSystem)}</span>}
-                </div>
-                {list.map((a) => {
-                  const allocatedPct = accountAllocatedPctTotal(a);
-                  const allocs = a.goalAllocations || [];
-                  return (
-                    <div
-                      key={a.id} role="button" tabIndex={0} onClick={() => openView(a)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') openView(a); }}
-                      className="bg-white rounded-2xl border border-border-subtle shadow-sm p-3.5 cursor-pointer active:scale-[0.995] transition-transform"
-                    >
-                      <div className="flex items-center gap-3">
-                        <span className="w-10 h-10 rounded-xl bg-surface flex items-center justify-center text-[22px] shrink-0">{tp.icon}</span>
+        aurora ? (
+          <div className="space-y-3" data-tour="goals-accounts-list">
+            {ACCOUNT_TYPES.map((tp) => ({ tp, list: activeAccounts.filter((x) => x.type === tp.id) })).filter((g) => g.list.length > 0).map(({ tp, list }) => {
+              const sameCurrency = list.every((x) => x.currency === list[0].currency);
+              const subtotal = list.reduce((sum, x) => sum + x.currentBalanceMinor, 0);
+              return (
+                <div key={tp.id} className="bg-white rounded-3xl border border-border-subtle px-4 pt-3.5 pb-1">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-extrabold tracking-[0.1em] uppercase text-text-muted">{tp.icon} {t(`accounts.type.${tp.id}`)}</span>
+                    {sameCurrency && <span className="text-[12px] font-extrabold text-text-muted">{getCurrencySymbol(list[0].currency)}{formatAmountCompact(fromMinorUnits(subtotal), list[0].currency, profile?.numberSystem)}</span>}
+                  </div>
+                  {list.map((a, idx) => {
+                    const allocatedPct = accountAllocatedPctTotal(a);
+                    const allocs = a.goalAllocations || [];
+                    const ringC = 2 * Math.PI * 19;
+                    return (
+                      <div
+                        key={a.id} role="button" tabIndex={0} onClick={() => openView(a)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') openView(a); }}
+                        className={clsx('flex items-center gap-3 py-3 cursor-pointer', idx < list.length - 1 && 'border-b border-white/10')}
+                      >
+                        <span className="relative w-11 h-11 shrink-0 flex items-center justify-center text-[18px]">
+                          <svg width="44" height="44" className="absolute inset-0 -rotate-90"><circle cx="22" cy="22" r="19" fill="none" strokeWidth="5" stroke="rgba(255,255,255,.1)" /><circle cx="22" cy="22" r="19" fill="none" strokeWidth="5" strokeLinecap="round" stroke="#5EEAD4" strokeDasharray={`${(Math.min(100, allocatedPct) / 100) * ringC} ${ringC}`} /></svg>
+                          {tp.icon}
+                        </span>
                         <div className="flex-1 min-w-0">
-                          <p className="text-[15px] font-bold text-primary truncate flex items-center gap-1.5">
+                          <p className="text-[14px] font-extrabold text-primary truncate flex items-center gap-1.5">
                             <span className="truncate">{a.name}</span>
                             {(a.groupId || (a.friendUids && a.friendUids.length > 0)) && (
-                              <span className="shrink-0 rounded-full bg-surface-container px-2 py-0.5 text-[10px] font-extrabold text-text-muted" title={t('accounts.sharedByYou')}>Shared</span>
+                              <span className="shrink-0 rounded-full bg-[#A78BFA]/20 px-2 py-0.5 text-[10px] font-extrabold text-[#C4B5FD]" title={t('accounts.sharedByYou')}>Shared</span>
                             )}
                           </p>
-                          <p className="text-xs text-text-muted truncate">
-                            {[a.accountNumber ? maskAccountNumber(a.accountNumber) : '', a.interestRatePct != null ? `${a.interestRatePct}% p.a.` : ''].filter(Boolean).join(' · ') || t(`accounts.type.${a.type}`)}
+                          <p className="text-[11px] text-text-muted truncate">
+                            {[a.accountNumber ? maskAccountNumber(a.accountNumber) : '', a.interestRatePct != null ? `${a.interestRatePct}% p.a.` : ''].filter(Boolean).join(' · ') || t(`accounts.type.${a.type}`)} · {t('accounts.asOf', { date: new Date(a.balanceAsOf || a.updatedAt || a.createdAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) })}
                           </p>
+                          <div className="flex items-center gap-1.5 mt-1 min-w-0 text-[10.5px] font-bold text-text-muted">
+                            {allocs.length > 0 ? (
+                              <>
+                                <span className="flex -space-x-1.5 shrink-0">
+                                  {allocs.slice(0, 4).map((g) => (
+                                    <span key={g.goalId} title={g.goalName} className="w-6 h-6 rounded-full bg-[#1d2745] border-2 border-[#141b30] flex items-center justify-center text-[12px]">
+                                      {(linkableGoals.find((lg: any) => lg.id === g.goalId) as any)?.icon || '🎯'}
+                                    </span>
+                                  ))}
+                                  {allocs.length > 4 && <span className="w-6 h-6 rounded-full bg-[#1d2745] border-2 border-[#141b30] text-[9px] font-extrabold flex items-center justify-center">+{allocs.length - 4}</span>}
+                                </span>
+                                <span className="truncate">{allocatedPct}% in {allocs.length === 1 ? allocs[0].goalName : `${allocs.length} goals`}</span>
+                              </>
+                            ) : (
+                              <span>Not in any goal yet</span>
+                            )}
+                          </div>
                         </div>
-                        <div className="text-right shrink-0">
-                          <p className="text-[17px] font-extrabold text-primary">{getCurrencySymbol(a.currency)}{formatAmountCompact(fromMinorUnits(a.currentBalanceMinor), a.currency, profile?.numberSystem)}</p>
-                          <p className="text-[11px] text-text-muted">{t('accounts.asOf', { date: new Date(a.balanceAsOf || a.updatedAt || a.createdAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) })}</p>
+                        <div className="text-right shrink-0 flex flex-col items-end">
+                          <p className="text-[16px] font-extrabold text-primary">{getCurrencySymbol(a.currency)}{formatAmountCompact(fromMinorUnits(a.currentBalanceMinor), a.currency, profile?.numberSystem)}</p>
+                          <button
+                            type="button" onClick={(e) => { e.stopPropagation(); setMenuAccount(a); }}
+                            className="-mr-1.5 mt-0.5 w-8 h-8 rounded-full text-text-muted flex items-center justify-center" aria-label="More actions"
+                          >
+                            <span className="material-symbols-outlined text-[20px]">more_horiz</span>
+                          </button>
                         </div>
                       </div>
-                      <div className="h-1.5 rounded-full bg-surface-container overflow-hidden mt-3">
-                        <div className="h-full rounded-full bg-[#10b394]" style={{ width: `${Math.min(100, allocatedPct)}%` }} />
-                      </div>
-                      <div className="flex items-center justify-between gap-2 mt-2">
-                        <div className="flex items-center gap-1.5 min-w-0 text-[11.5px] text-text-muted">
-                          {allocs.length > 0 ? (
-                            <>
-                              <span className="flex -space-x-1.5 shrink-0">
-                                {allocs.slice(0, 4).map((g) => (
-                                  <span key={g.goalId} title={g.goalName} className="w-6 h-6 rounded-full bg-white border border-border-subtle flex items-center justify-center text-[13px]">
-                                    {(linkableGoals.find((lg: any) => lg.id === g.goalId) as any)?.icon || '🎯'}
-                                  </span>
-                                ))}
-                                {allocs.length > 4 && <span className="w-6 h-6 rounded-full bg-surface-container border border-white text-[10px] font-bold flex items-center justify-center">+{allocs.length - 4}</span>}
-                              </span>
-                              <span className="truncate">{allocatedPct}% in {allocs.length === 1 ? allocs[0].goalName : `${allocs.length} goals`}</span>
-                            </>
-                          ) : (
-                            <span>Not in any goal yet</span>
-                          )}
+                    );
+                  })}
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="space-y-4" data-tour="goals-accounts-list">
+            {ACCOUNT_TYPES.map((tp) => ({ tp, list: activeAccounts.filter((x) => x.type === tp.id) })).filter((g) => g.list.length > 0).map(({ tp, list }) => {
+              const sameCurrency = list.every((x) => x.currency === list[0].currency);
+              const subtotal = list.reduce((sum, x) => sum + x.currentBalanceMinor, 0);
+              return (
+                <div key={tp.id} className="space-y-2">
+                  <div className="flex items-center justify-between px-1">
+                    <span className="text-[11px] font-extrabold tracking-[0.1em] uppercase text-text-muted">{t(`accounts.type.${tp.id}`)}</span>
+                    {sameCurrency && <span className="text-[11px] font-bold text-text-muted">{getCurrencySymbol(list[0].currency)}{formatAmountCompact(fromMinorUnits(subtotal), list[0].currency, profile?.numberSystem)}</span>}
+                  </div>
+                  {list.map((a) => {
+                    const allocatedPct = accountAllocatedPctTotal(a);
+                    const allocs = a.goalAllocations || [];
+                    return (
+                      <div
+                        key={a.id} role="button" tabIndex={0} onClick={() => openView(a)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') openView(a); }}
+                        className="bg-white rounded-2xl border border-border-subtle shadow-sm p-3.5 cursor-pointer active:scale-[0.995] transition-transform"
+                      >
+                        <div className="flex items-center gap-3">
+                          <span className="w-10 h-10 rounded-xl bg-surface flex items-center justify-center text-[22px] shrink-0">{tp.icon}</span>
+                          <div className="flex-1 min-w-0">
+                            <p className="text-[15px] font-bold text-primary truncate flex items-center gap-1.5">
+                              <span className="truncate">{a.name}</span>
+                              {(a.groupId || (a.friendUids && a.friendUids.length > 0)) && (
+                                <span className="shrink-0 rounded-full bg-surface-container px-2 py-0.5 text-[10px] font-extrabold text-text-muted" title={t('accounts.sharedByYou')}>Shared</span>
+                              )}
+                            </p>
+                            <p className="text-xs text-text-muted truncate">
+                              {[a.accountNumber ? maskAccountNumber(a.accountNumber) : '', a.interestRatePct != null ? `${a.interestRatePct}% p.a.` : ''].filter(Boolean).join(' · ') || t(`accounts.type.${a.type}`)}
+                            </p>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <p className="text-[17px] font-extrabold text-primary">{getCurrencySymbol(a.currency)}{formatAmountCompact(fromMinorUnits(a.currentBalanceMinor), a.currency, profile?.numberSystem)}</p>
+                            <p className="text-[11px] text-text-muted">{t('accounts.asOf', { date: new Date(a.balanceAsOf || a.updatedAt || a.createdAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) })}</p>
+                          </div>
                         </div>
-                        <button
-                          type="button" onClick={(e) => { e.stopPropagation(); setMenuAccount(a); }}
-                          className="shrink-0 -mr-1.5 w-8 h-8 rounded-full text-text-muted hover:bg-surface flex items-center justify-center" aria-label="More actions"
-                        >
-                          <span className="material-symbols-outlined text-[20px]">more_horiz</span>
-                        </button>
+                        <div className="h-1.5 rounded-full bg-surface-container overflow-hidden mt-3">
+                          <div className="h-full rounded-full bg-[#10b394]" style={{ width: `${Math.min(100, allocatedPct)}%` }} />
+                        </div>
+                        <div className="flex items-center justify-between gap-2 mt-2">
+                          <div className="flex items-center gap-1.5 min-w-0 text-[11.5px] text-text-muted">
+                            {allocs.length > 0 ? (
+                              <>
+                                <span className="flex -space-x-1.5 shrink-0">
+                                  {allocs.slice(0, 4).map((g) => (
+                                    <span key={g.goalId} title={g.goalName} className="w-6 h-6 rounded-full bg-white border border-border-subtle flex items-center justify-center text-[13px]">
+                                      {(linkableGoals.find((lg: any) => lg.id === g.goalId) as any)?.icon || '🎯'}
+                                    </span>
+                                  ))}
+                                  {allocs.length > 4 && <span className="w-6 h-6 rounded-full bg-surface-container border border-white text-[10px] font-bold flex items-center justify-center">+{allocs.length - 4}</span>}
+                                </span>
+                                <span className="truncate">{allocatedPct}% in {allocs.length === 1 ? allocs[0].goalName : `${allocs.length} goals`}</span>
+                              </>
+                            ) : (
+                              <span>Not in any goal yet</span>
+                            )}
+                          </div>
+                          <button
+                            type="button" onClick={(e) => { e.stopPropagation(); setMenuAccount(a); }}
+                            className="shrink-0 -mr-1.5 w-8 h-8 rounded-full text-text-muted hover:bg-surface flex items-center justify-center" aria-label="More actions"
+                          >
+                            <span className="material-symbols-outlined text-[20px]">more_horiz</span>
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                  );
-                })}
-              </div>
-            );
-          })}
-        </div>
+                    );
+                  })}
+                </div>
+              );
+            })}
+          </div>
+        )
       )}
 
       {!isViewingOther && sharedWithMeAccounts.length > 0 && (
