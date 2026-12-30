@@ -28,7 +28,7 @@ export const BROADCAST_TEMPLATES: BroadcastTemplate[] = [
     title: 'A fresh new look, and Expense Buckets ✨',
     message: `FamilyLedger just got a makeover. 🎉
 
-✨ New look: dark, glowing Home with your budget, income and spending at a glance. You can switch back any time in Profile.
+✨ New look (experimental): a dark, glowing design, only on Home, Expense Buckets and Add expense for now. Switch back any time in Profile.
 👛 Expense Buckets: add your bank accounts, UPI wallets, cards and cash (Tools > Finance, or the new tile on Home). Pick a bucket when you add an expense and its balance stays up to date.
 ⚡ Faster Add: your last group is ready, the amount is selected, with a time box, a one-tap split summary and "Paid from".
 
