@@ -146,57 +146,57 @@ html[data-fl-look="aurora"] header.fl-aurora-header .text-primary { color: #C9D1
 html[data-fl-look="aurora"] header.fl-aurora-header button:hover { background-color: rgba(255, 255, 255, 0.1); }
 
 /* Home content: white cards become frosted glass, dark text becomes light, buttons get the aqua gradient */
-html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) { color: #EEF2FF; }
-html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) .text-primary,
-html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) .text-on-surface,
-html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) .text-black { color: #EEF2FF; }
-html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) .text-text-muted,
-html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) .text-gray-500,
-html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) .text-gray-600 { color: #98A2C3; }
-html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) .border-border-subtle,
-html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) [class*="border-border-subtle/"] { border-color: rgba(255, 255, 255, 0.13); }
-html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) [class*="divide-border-subtle"] > * { border-color: rgba(255, 255, 255, 0.1); }
-html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) .bg-white:not(input):not(textarea):not(select):not(img):not([data-keep-white]) {
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add, .fl-aurora-sheet) { color: #EEF2FF; }
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add, .fl-aurora-sheet) .text-primary,
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add, .fl-aurora-sheet) .text-on-surface,
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add, .fl-aurora-sheet) .text-black { color: #EEF2FF; }
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add, .fl-aurora-sheet) .text-text-muted,
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add, .fl-aurora-sheet) .text-gray-500,
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add, .fl-aurora-sheet) .text-gray-600 { color: #98A2C3; }
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add, .fl-aurora-sheet) .border-border-subtle,
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add, .fl-aurora-sheet) [class*="border-border-subtle/"] { border-color: rgba(255, 255, 255, 0.13); }
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add, .fl-aurora-sheet) [class*="divide-border-subtle"] > * { border-color: rgba(255, 255, 255, 0.1); }
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add, .fl-aurora-sheet) .bg-white:not(input):not(textarea):not(select):not(img):not([data-keep-white]) {
   background-color: rgba(255, 255, 255, 0.07);
 }
-html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) .bg-white:is(.rounded-xl, .rounded-2xl, .rounded-3xl):not(input):not(textarea):not(select):not(img):not([data-keep-white]) {
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add, .fl-aurora-sheet) .bg-white:is(.rounded-xl, .rounded-2xl, .rounded-3xl):not(input):not(textarea):not(select):not(img):not([data-keep-white]) {
   background-color: rgba(255, 255, 255, 0.07);
   border-color: rgba(255, 255, 255, 0.13);
   box-shadow: none;
 }
-html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) .bg-surface,
-html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) .bg-surface-container,
-html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) [class~="bg-surface/50"],
-html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) [class~="bg-surface-container/20"],
-html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) [class~="bg-surface-container/40"] { background-color: rgba(255, 255, 255, 0.06); }
-html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) [class~="bg-primary/5"],
-html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) [class~="bg-primary/10"] { background-color: rgba(94, 234, 212, 0.12); }
-html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) [class~="border-primary/20"] { border-color: rgba(94, 234, 212, 0.3); }
-html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) .bg-primary {
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add, .fl-aurora-sheet) .bg-surface,
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add, .fl-aurora-sheet) .bg-surface-container,
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add, .fl-aurora-sheet) [class~="bg-surface/50"],
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add, .fl-aurora-sheet) [class~="bg-surface-container/20"],
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add, .fl-aurora-sheet) [class~="bg-surface-container/40"] { background-color: rgba(255, 255, 255, 0.06); }
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add, .fl-aurora-sheet) [class~="bg-primary/5"],
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add, .fl-aurora-sheet) [class~="bg-primary/10"] { background-color: rgba(94, 234, 212, 0.12); }
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add, .fl-aurora-sheet) [class~="border-primary/20"] { border-color: rgba(94, 234, 212, 0.3); }
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add, .fl-aurora-sheet) .bg-primary {
   background-color: #38bdf8;
   background-image: linear-gradient(135deg, #5EEAD4, #38bdf8);
   color: #05202a;
   box-shadow: 0 8px 22px rgba(94, 234, 212, 0.28);
 }
-html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) .bg-primary .text-white,
-html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) .bg-primary.text-white { color: #05202a; }
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add, .fl-aurora-sheet) .bg-primary .text-white,
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add, .fl-aurora-sheet) .bg-primary.text-white { color: #05202a; }
 /* the teal text and soft mint chips used on Home read poorly on dark: lift them */
-html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) [class*="text-[#0b6b5a]"] { color: #5EEAD4; }
-html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) [class*="bg-[#effcf8]"] { background-color: rgba(94, 234, 212, 0.15); }
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add, .fl-aurora-sheet) [class*="text-[#0b6b5a]"] { color: #5EEAD4; }
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add, .fl-aurora-sheet) [class*="bg-[#effcf8]"] { background-color: rgba(94, 234, 212, 0.15); }
 /* status colours: lift red and green so they read on dark */
-html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) .text-error { color: #ff8fa3; }
-html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) .text-success { color: #6ee7b7; }
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add, .fl-aurora-sheet) .text-error { color: #ff8fa3; }
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add, .fl-aurora-sheet) .text-success { color: #6ee7b7; }
 /* pastel status chips become tinted glass */
-html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) :is(.bg-rose-50, .bg-rose-100, .bg-red-50, .bg-red-100) { background-color: rgba(251, 113, 133, 0.16); }
-html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) :is(.text-rose-600, .text-rose-700, .text-red-600, .text-red-700) { color: #fda4af; }
-html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) :is(.bg-amber-50, .bg-amber-100, .bg-yellow-50, .bg-yellow-100) { background-color: rgba(251, 191, 36, 0.16); }
-html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) :is(.text-amber-700, .text-amber-800, .text-yellow-700) { color: #fcd34d; }
-html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) :is(.bg-emerald-50, .bg-emerald-100, .bg-green-50, .bg-green-100) { background-color: rgba(52, 211, 153, 0.16); }
-html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) :is(.text-emerald-700, .text-green-700) { color: #6ee7b7; }
-html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) :is(.bg-blue-50, .bg-blue-100, .bg-sky-50, .bg-sky-100) { background-color: rgba(96, 165, 250, 0.16); }
-html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) :is(.text-blue-700, .text-sky-700) { color: #93c5fd; }
-html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) :is(.bg-purple-50, .bg-purple-100, .bg-violet-50, .bg-violet-100) { background-color: rgba(167, 139, 250, 0.18); }
-html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) :is(.text-purple-700, .text-violet-700) { color: #c4b5fd; }
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add, .fl-aurora-sheet) :is(.bg-rose-50, .bg-rose-100, .bg-red-50, .bg-red-100) { background-color: rgba(251, 113, 133, 0.16); }
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add, .fl-aurora-sheet) :is(.text-rose-600, .text-rose-700, .text-red-600, .text-red-700) { color: #fda4af; }
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add, .fl-aurora-sheet) :is(.bg-amber-50, .bg-amber-100, .bg-yellow-50, .bg-yellow-100) { background-color: rgba(251, 191, 36, 0.16); }
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add, .fl-aurora-sheet) :is(.text-amber-700, .text-amber-800, .text-yellow-700) { color: #fcd34d; }
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add, .fl-aurora-sheet) :is(.bg-emerald-50, .bg-emerald-100, .bg-green-50, .bg-green-100) { background-color: rgba(52, 211, 153, 0.16); }
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add, .fl-aurora-sheet) :is(.text-emerald-700, .text-green-700) { color: #6ee7b7; }
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add, .fl-aurora-sheet) :is(.bg-blue-50, .bg-blue-100, .bg-sky-50, .bg-sky-100) { background-color: rgba(96, 165, 250, 0.16); }
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add, .fl-aurora-sheet) :is(.text-blue-700, .text-sky-700) { color: #93c5fd; }
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add, .fl-aurora-sheet) :is(.bg-purple-50, .bg-purple-100, .bg-violet-50, .bg-violet-100) { background-color: rgba(167, 139, 250, 0.18); }
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add, .fl-aurora-sheet) :is(.text-purple-700, .text-violet-700) { color: #c4b5fd; }
 
 /* bottom bar: a floating dark glass pill on every screen */
 html[data-fl-look="aurora"] nav.fl-nav {
@@ -340,3 +340,40 @@ html[data-fl-look="aurora"] .fl-aurora-add[data-entry="expense"] [data-tour="exp
 .fl-add-pulse .r b { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font: 800 12px 'Sora', 'Work Sans', system-ui, sans-serif; }
 .fl-add-pulse .t { min-width: 0; font-size: 11px; font-weight: 700; color: #98A2C3; }
 .fl-add-pulse .t strong { display: block; font-size: 13px; font-weight: 800; color: #EEF2FF; }
+
+
+/* Aurora pop-ups and panels that open over any screen (group chat, expense quick view): an opaque deep-navy sheet with the same
+   glows, light text, and the white / slate / teal classes they use re-mapped. Only active under html[data-fl-look="aurora"]. */
+html[data-fl-look="aurora"] .fl-aurora-sheet,
+html[data-fl-look="aurora"] .fl-aurora-sheet.bg-white {
+  color: #EEF2FF;
+  background-color: #0c1226;
+  background-image:
+    radial-gradient(360px 300px at 0% 0%, rgba(20, 184, 166, 0.32), transparent 70%),
+    radial-gradient(360px 300px at 100% 100%, rgba(255, 138, 101, 0.2), transparent 70%);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+html[data-fl-look="aurora"] .fl-aurora-sheet :is(h1, h2, h3, h4, p, span, label) { color: inherit; }
+html[data-fl-look="aurora"] .fl-aurora-sheet :is(input, textarea, select) { color: #EEF2FF; caret-color: #5EEAD4; }
+html[data-fl-look="aurora"] .fl-aurora-sheet ::placeholder { color: #7f89ad; }
+html[data-fl-look="aurora"] .fl-aurora-sheet .border-b,
+html[data-fl-look="aurora"] .fl-aurora-sheet .border-t { border-color: rgba(255, 255, 255, 0.1); }
+html[data-fl-look="aurora"] .fl-aurora-sheet .text-primary { color: #EEF2FF; }
+/* the sheet's own inner bottom sheets (change amount / category / group) */
+html[data-fl-look="aurora"] .fl-aurora-sheet .bg-white.rounded-t-3xl { background-color: #121a33; }
+
+/* group chat */
+html[data-fl-look="aurora"] .fl-aurora-chat [style*="#eaf3f2"] { background-color: #0a1022 !important; background-image: radial-gradient(rgba(94, 234, 212, 0.07) 1.5px, transparent 1.5px) !important; }
+html[data-fl-look="aurora"] .fl-aurora-chat div.shrink-0[style*="#0f766e,#0e4f5c"] { background: rgba(9, 14, 31, 0.9) !important; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
+html[data-fl-look="aurora"] .fl-aurora-chat [style*="#0f766e,#0e4f5c"]:not(.shrink-0) { background: linear-gradient(135deg, #0d9488, #4f46e5) !important; }
+html[data-fl-look="aurora"] .fl-aurora-chat .bg-white.text-slate-900 { background-color: rgba(255, 255, 255, 0.1); color: #EEF2FF; }
+html[data-fl-look="aurora"] .fl-aurora-chat .text-slate-800 { color: #EEF2FF; }
+html[data-fl-look="aurora"] .fl-aurora-chat :is(.text-slate-700, .text-slate-600, .text-slate-500, .text-slate-400) { color: #98A2C3; }
+html[data-fl-look="aurora"] .fl-aurora-chat :is(.bg-slate-100, .bg-slate-50) { background-color: rgba(255, 255, 255, 0.09); }
+html[data-fl-look="aurora"] .fl-aurora-chat :is(.border-slate-100, .border-slate-200) { border-color: rgba(255, 255, 255, 0.1); }
+html[data-fl-look="aurora"] .fl-aurora-chat .bg-teal-50 { background-color: rgba(94, 234, 212, 0.14); }
+html[data-fl-look="aurora"] .fl-aurora-chat :is(.text-teal-700, .text-teal-600) { color: #5EEAD4; }
+html[data-fl-look="aurora"] .fl-aurora-chat .bg-teal-700 { background-image: linear-gradient(135deg, #5EEAD4, #38bdf8); background-color: #38bdf8; color: #05202a; box-shadow: 0 6px 18px rgba(94, 234, 212, 0.3); }
+html[data-fl-look="aurora"] .fl-aurora-chat input[class*="bg-slate-100"] { color: #EEF2FF; }
+html[data-fl-look="aurora"] .fl-aurora-chat .bg-white.rounded-full.shadow-lg { background-color: #16203d; }
+html[data-fl-look="aurora"] .fl-aurora-chat [class*="bg-white/80"] { background-color: rgba(255, 255, 255, 0.12); color: #B8C2E8; box-shadow: none; }

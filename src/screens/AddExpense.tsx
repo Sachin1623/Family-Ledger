@@ -862,7 +862,34 @@ export default function AddExpense() {
                   {splitMembers.length === groupMembers.length ? t('addExpense.deselectAll') : t('addExpense.selectAll')}
                 </button>
               </div>
-              <div className="flex flex-wrap gap-2 px-1">
+              {look === 'aurora' && (
+                <div className="flex flex-wrap gap-x-3 gap-y-3 px-1">
+                  {groupMembers.map((member) => {
+                    const on = splitMembers.includes(member.userId);
+                    const total = evaluatedAmount || 0;
+                    const share = !on ? null : splitType === 'equally' ? (splitMembers.length ? total / splitMembers.length : 0) : splitType === 'percentage' ? (total * (memberSplits[member.userId] || 0)) / 100 : (memberSplits[member.userId] || 0);
+                    return (
+                      <button
+                        key={member.userId}
+                        type="button"
+                        onClick={() => setSplitMembers(on ? splitMembers.filter((id) => id !== member.userId) : [...splitMembers, member.userId])}
+                        aria-pressed={on}
+                        className="flex flex-col items-center w-[62px] active:scale-95 transition-transform"
+                      >
+                        <span className={clsx('relative w-11 h-11 flex items-center justify-center transition-opacity', on ? 'opacity-100' : 'opacity-35')}>
+                          <span className="w-11 h-11 rounded-full overflow-hidden bg-primary/15 flex items-center justify-center">
+                          {member.photoURL ? <img src={member.photoURL} alt="" className="w-full h-full object-cover" /> : <span className="text-sm font-black text-primary">{(member.displayName || '?').slice(0, 1).toUpperCase()}</span>}
+                          </span>
+                          {on && <span className="absolute -right-0.5 -bottom-0.5 w-[18px] h-[18px] rounded-full bg-primary text-white flex items-center justify-center text-[11px] font-black leading-none" aria-hidden>✓</span>}
+                        </span>
+                        <span className={clsx('mt-1 text-[11px] font-bold truncate w-full text-center', on ? 'text-on-surface' : 'text-text-muted')}>{member.userId === user?.uid ? t('common.me') : member.displayName}</span>
+                        <span className="text-[11px] font-black text-primary h-4">{share !== null && total > 0 ? `${currencySymbol}${Math.round(share).toLocaleString()}` : on ? '' : '–'}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              <div className={clsx('flex flex-wrap gap-2 px-1', look === 'aurora' && 'hidden')}>
                 {groupMembers.map(member => (
                   <button
                     key={member.userId}
@@ -942,7 +969,7 @@ export default function AddExpense() {
 
             <section className="space-y-2">
               <h2 className="px-1 text-[11px] font-bold text-primary uppercase tracking-widest">{t('addExpense.splitMethod')}</h2>
-              <div className="grid grid-cols-3 gap-2 px-1">
+              <div className={clsx('grid grid-cols-3 px-1', look === 'aurora' ? 'gap-1 mx-1 p-1 rounded-2xl bg-white/10' : 'gap-2')}>
                 {[
                   { id: 'equally', label: t('addExpense.equally'), icon: 'balance' },
                   { id: 'percentage', label: t('addExpense.percent'), icon: 'percent' },
@@ -953,20 +980,85 @@ export default function AddExpense() {
                     type="button"
                     onClick={() => setSplitType(method.id as any)}
                     className={clsx(
-                      "flex flex-col items-center justify-center p-2 rounded-xl border transition-all active:scale-95 gap-1",
-                      splitType === method.id 
+                      look === 'aurora'
+                        ? clsx('flex items-center justify-center gap-1 py-2 rounded-xl text-[12px] font-extrabold transition-all active:scale-95', splitType === method.id ? 'bg-primary text-white shadow-md' : 'text-text-muted')
+                        : "flex flex-col items-center justify-center p-2 rounded-xl border transition-all active:scale-95 gap-1",
+                      look !== 'aurora' && (splitType === method.id 
                         ? "bg-primary text-white border-primary shadow-inner" 
-                        : "bg-white border-border-subtle hover:bg-surface-container"
+                        : "bg-white border-border-subtle hover:bg-surface-container")
                     )}
                   >
-                    <span className="material-symbols-outlined text-[18px]">{method.icon}</span>
-                    <span className="text-[10px] font-bold">{method.label}</span>
+                    {look !== 'aurora' && <span className="material-symbols-outlined text-[18px]">{method.icon}</span>}
+                    <span className={look === 'aurora' ? '' : 'text-[10px] font-bold'}>{method.label}</span>
                   </button>
                 ))}
               </div>
             </section>
 
-            {splitType !== 'equally' && splitMembers.length > 0 && (
+            {look === 'aurora' && splitType !== 'equally' && splitMembers.length > 0 && (
+              <section className="space-y-2">
+                {splitMembers.map((uid) => {
+                  const member = groupMembers.find((m) => m.userId === uid);
+                  const val = memberSplits[uid] || 0;
+                  const isPct = splitType === 'percentage';
+                  const total = evaluatedAmount || 0;
+                  const cap = isPct ? 100 : Math.max(total, 1);
+                  const setVal = (raw: number) => {
+                    let v = Math.max(0, raw);
+                    if (isPct) {
+                      const others = splitMembers.reduce((s, id) => s + (id === uid ? 0 : memberSplits[id] || 0), 0);
+                      v = Math.min(v, Math.max(0, 100 - others));
+                    }
+                    setMemberSplits({ ...memberSplits, [uid]: v });
+                  };
+                  const step = isPct ? 5 : Math.max(1, Math.round(total / 20));
+                  const shown = isPct ? (total * val) / 100 : val;
+                  return (
+                    <div key={uid} className="rounded-2xl border border-border-subtle bg-white p-3">
+                      <div className="flex items-center gap-3">
+                        <span className="w-9 h-9 rounded-full overflow-hidden bg-primary/15 flex items-center justify-center shrink-0">
+                          {member?.photoURL ? <img src={member.photoURL} alt="" className="w-full h-full object-cover" /> : <span className="text-sm font-black text-primary">{(member?.displayName || '?').slice(0, 1).toUpperCase()}</span>}
+                        </span>
+                        <span className="flex-1 min-w-0">
+                          <span className="block text-sm font-extrabold text-on-surface truncate">{uid === user?.uid ? t('common.me') : member?.displayName}</span>
+                          <span className="block text-[11px] font-bold text-text-muted">{currencySymbol}{Math.round(shown).toLocaleString()}</span>
+                        </span>
+                        <span className="flex items-center rounded-xl bg-white/10 px-1">
+                          <button type="button" onClick={() => setVal(val - step)} aria-label="Less" className="w-8 h-9 text-lg font-black text-text-muted active:scale-90">−</button>
+                          <input
+                            type="number"
+                            inputMode="decimal"
+                            value={val ? String(val) : ''}
+                            onChange={(e) => setVal(parseFloat(e.target.value) || 0)}
+                            placeholder="0"
+                            className="w-14 h-9 bg-transparent text-center text-base font-black text-on-surface outline-none border-none p-0"
+                          />
+                          <span className="text-xs font-black text-text-muted pr-1">{isPct ? '%' : currencySymbol}</span>
+                          <button type="button" onClick={() => setVal(val + step)} aria-label="More" className="w-8 h-9 text-lg font-black text-primary active:scale-90">+</button>
+                        </span>
+                      </div>
+                      <div className="mt-2.5 h-1.5 rounded-full bg-white/10 overflow-hidden">
+                        <div className="h-full rounded-full" style={{ width: `${Math.min(100, (val / cap) * 100)}%`, background: 'linear-gradient(90deg,#5EEAD4,#FFB38A)' }} />
+                      </div>
+                    </div>
+                  );
+                })}
+                {(() => {
+                  const sum = splitMembers.reduce((s, id) => s + (memberSplits[id] || 0), 0);
+                  const isPct = splitType === 'percentage';
+                  const ok = isPct ? sum === 100 : Math.abs(sum - parseFloat(amount || '0')) < 0.01;
+                  return (
+                    <div className={clsx('text-[11px] font-black text-center', ok ? 'text-success' : 'text-error')}>
+                      {isPct
+                        ? t('addExpense.totalPercent', { pct: sum })
+                        : t('addExpense.totalAmount', { spent: `${currencySymbol}${sum.toFixed(2)}`, total: `${currencySymbol}${parseFloat(amount || '0').toFixed(2)}` })}
+                      {ok ? ' ✓' : ''}
+                    </div>
+                  );
+                })()}
+              </section>
+            )}
+            {look !== 'aurora' && splitType !== 'equally' && splitMembers.length > 0 && (
               <section className="space-y-2 bg-surface p-3 rounded-2xl border border-border-subtle">
                 <h3 className="text-[10px] font-bold text-primary uppercase tracking-widest pl-1">
                   {splitType === 'amount' ? t('addExpense.enterAmounts') : t('addExpense.enterPercentages')}

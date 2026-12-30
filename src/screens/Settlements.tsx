@@ -14,6 +14,7 @@ import SettlementDetailModal, { SettlementDetailInfo } from '../components/Settl
 import ExpenseQuickView from '../components/ExpenseQuickView';
 import SettleSheet from '../components/SettleSheet';
 import { netBalances, simplifyDebts } from '../lib/settleMath';
+import { useLook } from '../lib/look';
 
 interface Balance {
   userId: string;
@@ -38,6 +39,7 @@ export default function Settlements() {
   const { user, profile } = useAuth();
   const navigate = useNavigate();
   const { t } = useLanguage();
+  const aurora = useLook() === 'aurora';
   const { groupId: urlGroupId } = useParams();
   const [searchParams] = useSearchParams();
 
@@ -414,7 +416,7 @@ export default function Settlements() {
   }
 
   return (
-    <div className="flex flex-col min-h-screen bg-surface">
+    <div className={clsx('flex flex-col min-h-screen', aurora ? 'fl-aurora-home' : 'bg-surface')}>
       <main className="flex-1 p-4 md:p-6 max-w-2xl mx-auto w-full space-y-6 pb-36 md:pb-36">
         {hasStaleDataWarning && (
           <div className="p-3 bg-warning/10 text-warning text-xs font-bold rounded-xl border border-warning/20 text-center">
@@ -464,7 +466,27 @@ export default function Settlements() {
             of two different currencies) or mislabeled (this used to hardcode '₹' over that sum
             regardless of what currencies actually made it up). One line per currency instead —
             almost always just one line in practice, since most people's groups share a currency. */}
-        <div className="grid grid-cols-2 gap-3" data-tour="settlements-summary">
+        {aurora && summary.owedByCurrency.length <= 1 && summary.oweByCurrency.length <= 1 && (() => {
+          const owedX = summary.owedByCurrency[0];
+          const oweX = summary.oweByCurrency[0];
+          const code = (owedX || oweX)?.currencyCode;
+          const owed = owedX?.amount || 0;
+          const owe = oweX?.amount || 0;
+          const net = owed - owe;
+          const fmt = (n: number) => `${getCurrencySymbol(code)}${formatAmountCompact(Math.abs(n), code, profile?.numberSystem)}`;
+          return (
+            <div className="bg-white p-4 rounded-3xl border border-border-subtle text-center" data-tour="settlements-summary">
+              <span className="block text-[10px] font-black text-text-muted uppercase tracking-widest mb-1">Net balance</span>
+              <span className={clsx('block text-[34px] leading-tight font-black', Math.abs(net) < 0.01 ? 'text-primary' : net < 0 ? 'text-error' : 'text-success')}>
+                {Math.abs(net) < 0.01 ? `${getCurrencySymbol(code) || currencySymbol}0` : `${net < 0 ? '−' : '+'}${fmt(net)}`}
+              </span>
+              <span className="block text-xs font-semibold text-text-muted mt-0.5">
+                <b className="text-success">{fmt(owed)}</b> owed to you · <b className="text-error">{fmt(owe)}</b> you owe
+              </span>
+            </div>
+          );
+        })()}
+        <div className={clsx('grid grid-cols-2 gap-3', aurora && summary.owedByCurrency.length <= 1 && summary.oweByCurrency.length <= 1 && 'hidden')} data-tour="settlements-summary">
           <div className="bg-white p-4 rounded-3xl border border-border-subtle shadow-sm flex flex-col items-center">
             <span className="text-[10px] font-black text-text-muted uppercase tracking-widest mb-1">{t('settlements.youAreOwed')}</span>
             {summary.owedByCurrency.length === 0 ? (
@@ -496,7 +518,7 @@ export default function Settlements() {
         </div>
 
         <section className="space-y-4" data-tour="settlements-list">
-          <h2 className="text-sm font-black text-primary uppercase tracking-wider px-1">{t('settlements.whoOwesWho')}</h2>
+          <h2 className="text-sm font-black text-primary uppercase tracking-wider px-1">{aurora ? 'By person' : t('settlements.whoOwesWho')}</h2>
 
           <div className="space-y-3">
             {settlements.length === 0 ? (
@@ -541,11 +563,26 @@ export default function Settlements() {
                   </div>
 
                   <div className="text-right shrink-0">
-                    <div className="text-lg font-black text-primary">
+                    <div className={clsx('text-lg font-black', aurora && s.owerId === user?.uid ? 'text-error' : aurora && s.receiverId === user?.uid ? 'text-success' : 'text-primary')}>
+                      {aurora && (s.owerId === user?.uid ? '−' : s.receiverId === user?.uid ? '+' : '')}
                       {selectedGroupId === 'overall' ? getCurrencySymbol(groups.find((g: any) => g.id === s.groupId)?.currency) : currencySymbol}
                       {formatAmountCompact(s.amount, selectedGroupId === 'overall' ? groups.find((g: any) => g.id === s.groupId)?.currency : undefined, profile?.numberSystem)}
                     </div>
                   </div>
+                  {aurora && (s.owerId === user?.uid || s.receiverId === user?.uid) && (() => {
+                    const maxAmt = Math.max(...settlements.map((x) => x.amount), 1);
+                    const half = Math.min(50, (s.amount / maxAmt) * 50);
+                    const mine = s.owerId === user?.uid;
+                    return (
+                      <div className="relative w-full h-2 rounded-full bg-white/10" aria-hidden>
+                        <div className="absolute -top-[3px] -bottom-[3px] left-1/2 w-0.5 bg-white/35" />
+                        <div
+                          className={clsx('absolute inset-y-0', mine ? 'right-1/2 rounded-l-full' : 'left-1/2 rounded-r-full')}
+                          style={{ width: `${half}%`, background: mine ? '#FFB38A' : '#5EEAD4' }}
+                        />
+                      </div>
+                    );
+                  })()}
                   {(s.owerId === user?.uid || s.receiverId === user?.uid) && (
                     <div className="w-full flex gap-2" onClick={(e) => e.stopPropagation()}>
                       {s.owerId === user?.uid ? (

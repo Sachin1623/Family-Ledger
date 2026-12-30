@@ -12,6 +12,7 @@ import { changeAmount, changeCategory, deleteExpense, loadMoveTargets, moveToGro
 import Comments from './Comments';
 import { notifyGroupActivity } from '../lib/notifyGroupActivity';
 import { useAuth } from '../context/AuthContext';
+import { useLook } from '../lib/look';
 import { parseLocalDate } from '../lib/dateUtils';
 import ImageLightbox from './ImageLightbox';
 import { useLanguage } from '../context/LanguageContext';
@@ -59,6 +60,7 @@ export default function ExpenseQuickView({
   // Everywhere else, Edit opens the edit window right here, floating over the current screen.
   editOnGroupPage?: boolean;
 }) {
+  const aurora = useLook() === 'aurora';
   const [editingHere, setEditingHere] = React.useState(!!intent);
   // which field the edit window should jump to, when it was opened from a "tap to change" hint
   const [editIntent, setEditIntent] = React.useState<typeof intent>(intent);
@@ -190,7 +192,7 @@ export default function ExpenseQuickView({
           initial={{ opacity: 0, scale: 0.9, y: 20 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.9, y: 20 }}
-          className="relative w-full max-w-md bg-white rounded-3xl shadow-2xl flex flex-col max-h-[85vh] overflow-hidden"
+          className={`relative w-full max-w-md bg-white rounded-3xl shadow-2xl flex flex-col max-h-[85vh] overflow-hidden${aurora ? ' fl-aurora-sheet' : ''}`}
         >
           <div className="p-6 border-b border-border-subtle flex justify-between items-center shrink-0">
             <h2 className="text-lg font-bold text-primary">{t('common.expense')}</h2>

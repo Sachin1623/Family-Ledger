@@ -31,6 +31,7 @@ import GoalAllocationManager from './GoalAllocationManager';
 import GoalReports from './GoalReports';
 import AccountsExplainerModal from '../components/AccountsExplainerModal';
 import { setGoalsHubTabFn } from '../lib/goalsHubTabRef';
+import { useLook } from '../lib/look';
 import { useReportsSharing } from '../lib/useReportsSharing';
 
 // Goals Dashboard — the home hub. Net savings is the user's own, AGGREGATED ACROSS EVERY GROUP
@@ -57,6 +58,7 @@ export default function GoalsHub() {
 
   const { user, profile } = useAuth();
   const { t } = useLanguage();
+  const aurora = useLook() === 'aurora';
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
@@ -580,6 +582,59 @@ export default function GoalsHub() {
     // a target date the user actually set, AND a real projection (an unfunded goal has neither
     // an account nor a rate to project from, so there's nothing meaningful to compare yet).
     const behindMonths = monthsBehindTarget(g.targetDate, projected);
+    if (aurora) {
+      const barColor = g.status === 'completed' ? '#5EEAD4' : behindMonths !== null && behindMonths > 0 ? '#FFB38A' : g.status === 'paused' ? '#A78BFA' : '#5EEAD4';
+      const statusText = g.status === 'completed' ? t('goals.statusCompleted') : g.status === 'paused' ? t('goals.statusPaused') : t('goals.statusActive');
+      return (
+        <button
+          key={g.id}
+          type="button"
+          onClick={() => navigate(`/goals/${g.id}?from=${goalsTab}`)}
+          className="w-full text-left bg-white rounded-2xl border border-border-subtle p-4"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <p className="flex items-center gap-1.5 min-w-0 text-[15px] font-extrabold text-on-surface">
+              <span className="text-xl shrink-0">{g.icon || '🎯'}</span>
+              <span className="truncate">{g.name}</span>
+              {(sharedBadge || g.groupId || (g.friendUids && g.friendUids.length > 0)) && (
+                <span className="material-symbols-outlined text-[14px] text-text-muted shrink-0" title={sharedBadge ? t('goals.sharedWithYou') : t('goals.sharedByYou')}>group</span>
+              )}
+            </p>
+            <span className="text-base font-black shrink-0" style={{ color: barColor }}>{Math.round(pct)}%</span>
+          </div>
+          <div className="flex items-center gap-2 mt-1.5 mb-2.5 flex-wrap">
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-white/10 text-text-muted">{statusText}</span>
+            {behindMonths !== null && (
+              <span className={clsx('px-2 py-0.5 rounded-full text-[10px] font-black shrink-0', behindMonths <= 0 ? 'bg-success/15 text-success' : 'bg-warning/15 text-warning')}>
+                {behindMonths <= 0
+                  ? (behindMonths <= -1 ? t('goals.aheadOfTarget', { months: Math.abs(behindMonths) }) : t('goals.onTrack'))
+                  : t('goals.behindTarget', { months: behindMonths })}
+              </span>
+            )}
+          </div>
+          <div className="relative">
+            <div className="h-3 w-full bg-white/10 rounded-full overflow-hidden">
+              <div className="h-full rounded-full" style={{ width: `${pct}%`, background: barColor }} />
+            </div>
+            {[25, 50, 75].map((x) => <span key={x} className="absolute -top-0.5 -bottom-0.5 w-0.5" style={{ left: `${x}%`, background: 'rgba(9,14,31,.7)' }} />)}
+          </div>
+          <div className="flex items-center justify-between gap-2 mt-2 text-[12px]">
+            <span className="text-text-muted font-bold">
+              <b className="text-on-surface text-[13px]">{sym}{formatAmountCompact(fromMinorUnits(goalTotalMinor(g)), g.currency, profile?.numberSystem)}</b> / {sym}{formatAmountCompact(fromMinorUnits(g.targetAmountMinor), g.currency, profile?.numberSystem)}
+            </span>
+            <span className="text-text-muted font-bold text-[11px] text-right">
+              {reachedDate ? t('goals.metOn', { date: reachedDate }) : projected ? t('goals.projectedMet', { date: projected }) : t('goals.projectionUnavailable')}
+            </span>
+          </div>
+          {g.accountAllocatedMinor > 0 && (
+            <p className="mt-2 text-[11px] font-bold text-text-muted flex items-center gap-4 flex-wrap">
+              <span className="flex items-center gap-1"><span className="material-symbols-outlined text-[13px]">account_balance</span>{sym}{formatAmountCompact(fromMinorUnits(g.accountAllocatedMinor), g.currency, profile?.numberSystem)}</span>
+              <span className="flex items-center gap-1"><span className="material-symbols-outlined text-[13px]">calendar_month</span>{sym}{formatAmountCompact(fromMinorUnits(g.currentAmountMinor), g.currency, profile?.numberSystem)}</span>
+            </p>
+          )}
+        </button>
+      );
+    }
     return (
       <button
         key={g.id}
@@ -651,7 +706,7 @@ export default function GoalsHub() {
           taller env(safe-area-inset-top) on some phones' notches) and a stale hardcoded offset let
           it visually overlap/clip the first bit of scrollable content underneath, reported as "the
           Mine/shared-with switcher gets cut off at the top" on some phones. */}
-      <div ref={fixedHeaderRef} className="fixed top-[calc(60px+env(safe-area-inset-top))] left-0 right-0 z-10 bg-white border-b border-border-subtle">
+      <div ref={fixedHeaderRef} className={clsx('fixed top-[calc(60px+env(safe-area-inset-top))] left-0 right-0 z-10 border-b border-border-subtle', aurora ? 'fl-aurora-home' : 'bg-white')} style={aurora ? { background: 'rgba(9,14,31,.94)' } : undefined}>
         <div className="px-4 md:px-8 pt-4 md:pt-8 pb-3 md:pb-4 max-w-2xl mx-auto space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div>
@@ -694,7 +749,7 @@ export default function GoalsHub() {
         </div>
       </div>
 
-    <div className="px-4 md:px-8 max-w-2xl mx-auto space-y-5 pb-24" style={{ paddingTop: fixedHeaderHeight + 16 }}>
+    <div className={clsx('px-4 md:px-8 max-w-2xl mx-auto space-y-5 pb-24', aurora && 'fl-aurora-home')} style={{ paddingTop: fixedHeaderHeight + 16 }}>
       {sharedWithMe.length > 0 && (
         <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
           <button
