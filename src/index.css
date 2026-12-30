@@ -394,3 +394,13 @@ html[data-fl-look="aurora"] .fl-aurora-chat .text-slate-900[style*="background-c
 html[data-fl-look="aurora"] .fl-aurora-chat p.text-\[10px\].font-black[style*="color"] { filter: brightness(1.8) saturate(1.2); }
 html[data-fl-look="aurora"] .fl-aurora-chat .border-t.border-slate-100.bg-white { background-color: rgba(9, 14, 31, 0.96); }
 html[data-fl-look="aurora"] .fl-aurora-chat .bg-white\/80, html[data-fl-look="aurora"] .fl-aurora-chat [class*="bg-white/80"] { background-color: rgba(255, 255, 255, 0.1); color: #B8C2E8; }
+
+/* chat design C, matched by class (the inline-style attribute selectors above never match in the real app, because the browser rewrites
+   hex colours to rgb() in the style attribute) */
+html[data-fl-look="aurora"] .fl-aurora-chat .fl-chat-list { background-color: #0a1022 !important; background-image: radial-gradient(rgba(94, 234, 212, 0.07) 1.5px, transparent 1.5px) !important; }
+html[data-fl-look="aurora"] .fl-aurora-chat .fl-chat-head { background: linear-gradient(180deg, rgba(94, 234, 212, 0.16), rgba(9, 14, 31, 0.92)) !important; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+html[data-fl-look="aurora"] .fl-aurora-chat .fl-chat-mine { background: rgba(94, 234, 212, 0.16) !important; border: 1px solid rgba(94, 234, 212, 0.4); color: #EEF2FF; box-shadow: none; }
+html[data-fl-look="aurora"] .fl-aurora-chat .fl-chat-other { background-color: rgba(255, 255, 255, 0.06) !important; border: 1px solid rgba(255, 255, 255, 0.1) !important; border-left: 3px solid #5EEAD4 !important; color: #EEF2FF !important; }
+html[data-fl-look="aurora"] .fl-aurora-chat .fl-chat-other :is(p, span) { color: inherit; }
+html[data-fl-look="aurora"] .fl-aurora-chat .fl-chat-name { filter: brightness(1.8) saturate(1.2); }
+html[data-fl-look="aurora"] .fl-aurora-chat .fl-chat-other .text-slate-400 { color: #98A2C3; }

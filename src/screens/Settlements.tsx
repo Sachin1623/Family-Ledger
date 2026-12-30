@@ -42,6 +42,7 @@ export default function Settlements() {
   const aurora = useLook() === 'aurora';
   const { groupId: urlGroupId } = useParams();
   const [searchParams] = useSearchParams();
+  const [stTab, setStTab] = useState<'owe' | 'history' | 'spend'>(() => (searchParams.get('members') || searchParams.get('member') ? 'spend' : 'owe'));
 
   const [selectedGroupId, setSelectedGroupId] = useState<string>(urlGroupId || 'overall');
   // `/settlements/:groupId` is one route pattern — React Router reuses this component instance
@@ -399,6 +400,7 @@ export default function Settlements() {
     if (!memberParam || memberParam === appliedMemberParamRef.current || !expensesValue) return;
     appliedMemberParamRef.current = memberParam;
     setSpendUserFilter(new Set(memberParam.split(',').filter(Boolean)));
+    setStTab('spend');
     requestAnimationFrame(() => {
       document.getElementById('spend-items-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
@@ -472,20 +474,49 @@ export default function Settlements() {
           const code = (owedX || oweX)?.currencyCode;
           const owed = owedX?.amount || 0;
           const owe = oweX?.amount || 0;
-          const net = owed - owe;
-          const fmt = (n: number) => `${getCurrencySymbol(code)}${formatAmountCompact(Math.abs(n), code, profile?.numberSystem)}`;
+          const total = owed + owe;
+          const fmt = (n: number) => `${getCurrencySymbol(code) || currencySymbol}${formatAmountCompact(n, code, profile?.numberSystem)}`;
           return (
-            <div className="bg-white p-4 rounded-3xl border border-border-subtle text-center" data-tour="settlements-summary">
-              <span className="block text-[10px] font-black text-text-muted uppercase tracking-widest mb-1">Net balance</span>
-              <span className={clsx('block text-[34px] leading-tight font-black', Math.abs(net) < 0.01 ? 'text-primary' : net < 0 ? 'text-error' : 'text-success')}>
-                {Math.abs(net) < 0.01 ? `${getCurrencySymbol(code) || currencySymbol}0` : `${net < 0 ? '−' : '+'}${fmt(net)}`}
-              </span>
-              <span className="block text-xs font-semibold text-text-muted mt-0.5">
-                <b className="text-success">{fmt(owed)}</b> owed to you · <b className="text-error">{fmt(owe)}</b> you owe
-              </span>
+            <div className="bg-white rounded-3xl border border-border-subtle overflow-hidden" data-tour="settlements-summary">
+              <div className="flex">
+                <div className="flex-1 p-4">
+                  <span className="block text-[10px] font-black text-text-muted uppercase tracking-widest">{t('settlements.youAreOwed')}</span>
+                  <span className="block text-[26px] leading-tight font-black text-success">{fmt(owed)}</span>
+                </div>
+                <div className="w-px bg-white/10" />
+                <div className="flex-1 p-4">
+                  <span className="block text-[10px] font-black text-text-muted uppercase tracking-widest">{t('settlements.youOwe')}</span>
+                  <span className="block text-[26px] leading-tight font-black text-error">{fmt(owe)}</span>
+                </div>
+              </div>
+              <div className="h-1.5 flex">
+                <div style={{ width: total > 0 ? `${(owed / total) * 100}%` : '50%', background: '#5EEAD4' }} />
+                <div style={{ width: total > 0 ? `${(owe / total) * 100}%` : '50%', background: '#FFB38A' }} />
+              </div>
             </div>
           );
         })()}
+        {aurora && (
+          <div className="flex rounded-2xl p-1 gap-1 bg-white/10" role="tablist">
+            {([
+              ['owe', `${t('settlements.whoOwesWho')} · ${settlements.length}`],
+              ['history', `History · ${settlementHistory.length}`],
+              ['spend', t('settlements.spendItems')],
+            ] as const).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={stTab === id}
+                onClick={() => setStTab(id)}
+                className={clsx('flex-1 py-2.5 rounded-xl text-[11px] font-extrabold transition-all leading-tight', stTab === id ? 'text-[#062a2a] shadow-md' : 'text-[#98A2C3]')}
+                style={stTab === id ? { backgroundImage: 'linear-gradient(90deg,#5EEAD4,#38bdf8)' } : undefined}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
         <div className={clsx('grid grid-cols-2 gap-3', aurora && summary.owedByCurrency.length <= 1 && summary.oweByCurrency.length <= 1 && 'hidden')} data-tour="settlements-summary">
           <div className="bg-white p-4 rounded-3xl border border-border-subtle shadow-sm flex flex-col items-center">
             <span className="text-[10px] font-black text-text-muted uppercase tracking-widest mb-1">{t('settlements.youAreOwed')}</span>
@@ -517,8 +548,8 @@ export default function Settlements() {
           </div>
         </div>
 
-        <section className="space-y-4" data-tour="settlements-list">
-          <h2 className="text-sm font-black text-primary uppercase tracking-wider px-1">{aurora ? 'By person' : t('settlements.whoOwesWho')}</h2>
+        <section className={clsx('space-y-4', aurora && stTab !== 'owe' && 'hidden')} data-tour="settlements-list">
+          <h2 className={clsx('text-sm font-black text-primary uppercase tracking-wider px-1', aurora && 'hidden')}>{t('settlements.whoOwesWho')}</h2>
 
           <div className="space-y-3">
             {settlements.length === 0 ? (
@@ -569,20 +600,6 @@ export default function Settlements() {
                       {formatAmountCompact(s.amount, selectedGroupId === 'overall' ? groups.find((g: any) => g.id === s.groupId)?.currency : undefined, profile?.numberSystem)}
                     </div>
                   </div>
-                  {aurora && (s.owerId === user?.uid || s.receiverId === user?.uid) && (() => {
-                    const maxAmt = Math.max(...settlements.map((x) => x.amount), 1);
-                    const half = Math.min(50, (s.amount / maxAmt) * 50);
-                    const mine = s.owerId === user?.uid;
-                    return (
-                      <div className="relative w-full h-2 rounded-full bg-white/10" aria-hidden>
-                        <div className="absolute -top-[3px] -bottom-[3px] left-1/2 w-0.5 bg-white/35" />
-                        <div
-                          className={clsx('absolute inset-y-0', mine ? 'right-1/2 rounded-l-full' : 'left-1/2 rounded-r-full')}
-                          style={{ width: `${half}%`, background: mine ? '#FFB38A' : '#5EEAD4' }}
-                        />
-                      </div>
-                    );
-                  })()}
                   {(s.owerId === user?.uid || s.receiverId === user?.uid) && (
                     <div className="w-full flex gap-2" onClick={(e) => e.stopPropagation()}>
                       {s.owerId === user?.uid ? (
@@ -614,7 +631,7 @@ export default function Settlements() {
         </section>
 
         {settlementHistory.length > 0 && (
-          <section className="space-y-3">
+          <section className={clsx('space-y-3', aurora && stTab !== 'history' && 'hidden')}>
             <h2 className="text-sm font-black text-primary uppercase tracking-wider px-1">Settlement history</h2>
             <div className="bg-white rounded-3xl border border-border-subtle shadow-sm divide-y divide-border-subtle/60">
               {settlementHistory.map((e: any) => {
@@ -643,7 +660,7 @@ export default function Settlements() {
         )}
 
         {/* Details of items */}
-        <section id="spend-items-section" className="space-y-4">
+        <section id="spend-items-section" className={clsx('space-y-4', aurora && stTab !== 'spend' && 'hidden')}>
           {/* Label gets a fixed 50% so the filter control always has equal room on the other
               half — `min-w-0` lets the label itself shrink instead of forcing the row to
               overflow, and the responsive text size is a second line of defense on very narrow

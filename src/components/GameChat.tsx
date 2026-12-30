@@ -604,7 +604,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
     <div className="fixed inset-0 z-[280] flex items-end sm:items-center justify-center p-0 sm:p-4">
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm hidden sm:block" onClick={onClose} />
       <div className={`relative w-full h-full sm:h-[640px] sm:max-h-full sm:max-w-md bg-white sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden pt-[env(safe-area-inset-top)] sm:pt-0${aurora ? ' fl-aurora-sheet fl-aurora-chat' : ''}`}>
-        <div className="px-3 py-2.5 flex items-center gap-2.5 shrink-0 text-white" style={{ background: 'linear-gradient(135deg,#0f766e,#0e4f5c)' }}>
+        <div className="fl-chat-head px-3 py-2.5 flex items-center gap-2.5 shrink-0 text-white" style={{ background: 'linear-gradient(135deg,#0f766e,#0e4f5c)' }}>
           <button onClick={onClose} className="w-9 h-9 rounded-full hover:bg-white/15 flex items-center justify-center shrink-0" aria-label="Back">
             <span className="material-symbols-outlined text-[22px]">arrow_back</span>
           </button>
@@ -632,7 +632,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
           <div
             ref={listRef}
             onScroll={onListScroll}
-            className="absolute inset-0 overflow-y-auto px-2.5 py-3 space-y-[3px]"
+            className="fl-chat-list absolute inset-0 overflow-y-auto px-2.5 py-3 space-y-[3px]"
             style={{ backgroundColor: '#eaf3f2', backgroundImage: 'radial-gradient(rgba(15,118,110,0.09) 1.5px, transparent 1.5px)', backgroundSize: '22px 22px' }}
           >
             {loading && <p className="text-sm text-slate-500 text-center">Loading…</p>}
@@ -669,7 +669,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
                     )}
                     <div className={`max-w-[78%] flex flex-col ${mine ? 'items-end' : 'items-start'}`}>
                       {!mine && isGroupChat && firstOfRun && (
-                        <p className="text-[10px] font-black px-1 mb-0.5" style={{ color: tint.name }}>{m.displayName}{isMuted && <span className="ml-1 text-[9px] font-bold text-slate-400 uppercase">Muted</span>}</p>
+                        <p className="fl-chat-name text-[10px] font-black px-1 mb-0.5" style={{ color: tint.name }}>{m.displayName}{isMuted && <span className="ml-1 text-[9px] font-bold text-slate-400 uppercase">Muted</span>}</p>
                       )}
                       {mine && isEditing ? (
                         <div className="w-full min-w-[220px] space-y-1.5">
@@ -691,7 +691,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
                         <div
                           {...holdHandlers(m.id)}
                           data-msg-id={m.id}
-                          className={`select-none [-webkit-touch-callout:none] px-3 pt-1.5 pb-1 break-words text-[13px] font-semibold leading-snug shadow-[0_1px_1.5px_rgba(0,0,0,0.08)] active:brightness-95 ${
+                          className={`${mine ? 'fl-chat-mine' : 'fl-chat-other'} select-none [-webkit-touch-callout:none] px-3 pt-1.5 pb-1 break-words text-[13px] font-semibold leading-snug shadow-[0_1px_1.5px_rgba(0,0,0,0.08)] active:brightness-95 ${
                             mine
                               ? `text-white rounded-[17px] ${firstOfRun ? 'rounded-tr-[6px]' : ''} ${lastOfRun ? 'rounded-br-[6px]' : ''}`
                               : `${isGroupChat ? '' : 'bg-white'} text-slate-900 rounded-[17px] ${firstOfRun ? 'rounded-tl-[6px]' : ''} ${lastOfRun ? 'rounded-bl-[6px]' : ''} ${isMuted ? 'opacity-50' : ''}`
@@ -724,7 +724,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
             })}
             {visiblePending.map((p) => (
               <div key={p.tempId} className="flex justify-end">
-                <div className="max-w-[78%] px-3 pt-1.5 pb-1 rounded-[17px] rounded-br-[6px] break-words text-[13px] font-semibold text-white shadow-[0_1px_1.5px_rgba(0,0,0,0.08)]" style={{ background: 'linear-gradient(135deg,#0f766e,#0e4f5c)' }}>
+                <div className="fl-chat-mine max-w-[78%] px-3 pt-1.5 pb-1 rounded-[17px] rounded-br-[6px] break-words text-[13px] font-semibold text-white shadow-[0_1px_1.5px_rgba(0,0,0,0.08)]" style={{ background: 'linear-gradient(135deg,#0f766e,#0e4f5c)' }}>
                   {p.replyTo && quoteBlock(p.replyTo, true)}
                   {p.image && <img src={p.image} alt="Photo" className="block rounded-xl mb-1 max-h-64 w-auto max-w-full object-cover" />}
                   {p.text}
