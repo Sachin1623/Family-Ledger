@@ -406,4 +406,4 @@ html[data-fl-look="aurora"] .fl-aurora-chat .fl-chat-name { filter: brightness(1
 html[data-fl-look="aurora"] .fl-aurora-chat .fl-chat-other .text-slate-400 { color: #98A2C3; }
 
 /* sticky first columns (e.g. the Allocation table) must hide what scrolls under them, so they stay opaque */
-html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add, .fl-aurora-sheet) .sticky.bg-white { background-color: #121a30; box-shadow: 8px 0 10px -6px rgba(0, 0, 0, 0.6); }
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add, .fl-aurora-sheet) .sticky.bg-white { background-color: #121a30 !important; box-shadow: 8px 0 10px -6px rgba(0, 0, 0, 0.6); }
