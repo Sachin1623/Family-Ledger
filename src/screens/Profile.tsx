@@ -9,6 +9,7 @@ import { auth, db, handleFirestoreError, OperationType, getAnalyticsConsent, set
 import { exportMyData } from '../lib/dataExport';
 import { updatePassword } from 'firebase/auth';
 import BackgroundSetting from '../components/BackgroundSetting';
+import LookSetting from '../components/LookSetting';
 import { doc, updateDoc, deleteDoc, setDoc, collection, query, where, getDocs, writeBatch, arrayRemove } from 'firebase/firestore';
 import { useDocument } from 'react-firebase-hooks/firestore';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -1204,6 +1205,7 @@ export default function Profile() {
           <div className="space-y-1">
             <h3 className="px-2 text-[10px] font-bold text-text-muted uppercase tracking-[0.2em]">App Settings</h3>
             <div className="bg-white rounded-2xl border border-border-subtle shadow-sm overflow-hidden divide-y divide-border-subtle">
+              <LookSetting />
               <BackgroundSetting />
               <div>
                 <button

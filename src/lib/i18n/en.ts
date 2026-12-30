@@ -491,6 +491,8 @@ const en = {
   'tools.progressDesc': 'Points, streaks & badges',
   'tools.friends': 'Friends & Family',
   'tools.friendsDesc': 'Add friends, chat & build a family roster',
+  'tools.buckets': 'Expense Buckets',
+  'tools.bucketsDesc': 'Bank, UPI, card and cash balances',
   'tools.todo': 'To-Do List',
   'tools.todoDesc': 'Tasks, reminders & group sharing',
   'tools.expenseReminders': 'Expense Reminders',

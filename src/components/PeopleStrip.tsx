@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useFriendships } from '../lib/useFriendships';
 import { acceptFriendRequest } from '../lib/friendsApi';
+import { reportHomeStats } from '../lib/homeStats';
 
 // "Your people" on Home: the people in my circle as avatars with a "+" to bring someone new, and a banner when a friend request is waiting for me
 // (Accept right there). With nobody in the circle yet it becomes one friendly line with one button. It is how friends, family and invites stay in
@@ -52,6 +53,7 @@ export default function PeopleStrip({ quiet = false }: { quiet?: boolean }) {
   const hasCircle = accepted.length > 0;
   const onlineList = accepted.filter((f) => onlineUids.has(f.friendUid));
   const emptyHidden = quiet || Date.now() < hiddenUntil;
+  reportHomeStats({ friends: { count: accepted.length, online: onlineList.length, sent: outgoingPending.length, requests: incomingPending.length } });
 
   const accept = async () => {
     if (!first || busy) return;
@@ -95,7 +97,7 @@ export default function PeopleStrip({ quiet = false }: { quiet?: boolean }) {
         </div>
       ) : hasCircle ? (
         // one line: who is online, and the counts that need a glance
-        <div className="flex items-center gap-2.5 rounded-2xl bg-white border border-border-subtle shadow-sm px-3.5 py-2">
+        <div className="fl-au-hide flex items-center gap-2.5 rounded-2xl bg-white border border-border-subtle shadow-sm px-3.5 py-2">
           <div className="flex items-center -space-x-2 shrink-0">
             {onlineList.slice(0, 3).map((f, i) => avatar(f.friendUid, i))}
           </div>

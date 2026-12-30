@@ -24,6 +24,9 @@ import GroupQuickActionsMenu from '../components/GroupQuickActionsMenu';
 import PayerPicker from '../components/PayerPicker';
 
 import ReceiptBanner, { type ReceiptInfo } from '../components/ReceiptBanner';
+import { useLook } from '../lib/look';
+import { useBuckets, recordBucketEntry, getLastBucket, setLastBucket } from '../lib/expenseBuckets';
+import BucketPickerRow from '../components/BucketPickerRow';
 import { getCurrencySymbol, EXPENSE_CATEGORIES, INCOME_CATEGORIES, getCategoryClassification, getGroupCategories, getCategoryNameOverride } from '../lib/constants';
 import { buildRoster, placeholderRows } from '../lib/groupParticipants';
 import InviteSplitNudge, { nudgeIsDue, type SplitNudge } from '../components/InviteSplitNudge';
@@ -50,6 +53,17 @@ export default function AddExpense() {
   const navigate = useNavigate();
   const location = useLocation();
   const { user, profile } = useAuth();
+  const look = useLook();
+  // open with the amount field ready to type in (a value already filled in, e.g. from a receipt or voice, is selected so typing replaces it)
+  const amountInputRef = React.useRef<HTMLInputElement>(null);
+  // Focused the moment the screen mounts (while the tap that opened it still counts as a user action, which phones need before they show the keyboard),
+  // then again shortly after in case the slide-in animation took the first attempt.
+  React.useLayoutEffect(() => {
+    const go = () => { const el = amountInputRef.current; if (el && document.activeElement !== el) { el.focus({ preventScroll: true }); el.select(); } };
+    go();
+    const ids = [120, 350].map((ms) => window.setTimeout(go, ms));
+    return () => ids.forEach((id) => window.clearTimeout(id));
+  }, []);
   const { t } = useLanguage();
   const [searchParams] = useSearchParams();
   const handleClose = () => navigate(getParentPath(location.pathname));
@@ -71,7 +85,12 @@ export default function AddExpense() {
     const d = searchParams.get('date');
     return d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : todayLocalDateString();
   });
+  const [time, setTime] = useState(() => { const n = new Date(); return `${String(n.getHours()).padStart(2, '0')}:${String(n.getMinutes()).padStart(2, '0')}`; });
   const [loading, setLoading] = useState(false);
+  const [splitOpen, setSplitOpen] = useState(false);
+  // Expense bucket (bank / UPI / card / cash) this entry is paid from. '' = not chosen yet (use the last one), 'none' = not tracked.
+  const { buckets: myBuckets } = useBuckets(user?.uid);
+  const [bucketChoice, setBucketChoice] = useState('');
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [showSuccess, setShowSuccess] = useState(false);
   // Invite-flow spec's second trigger: same one-tap invite prompt as CreateGroup.tsx's
@@ -164,15 +183,22 @@ export default function AddExpense() {
     }
   }, [groups, groupId]);
 
-  // Opened from a shared receipt: start on the group the user last added an expense to (still changeable).
+  // Always start on the group the person last used (still changeable). A link that names a group (a group's own Add button, a payment reminder)
+  // and the first-time guide keep what they ask for.
   const fromReceipt = !!(location.state as { fromReceipt?: boolean } | null)?.fromReceipt;
   const receiptInfo = (location.state as { receipt?: ReceiptInfo } | null)?.receipt;
   React.useEffect(() => {
-    if (!fromReceipt || groupId) return;
+    if (groupId || searchParams.get('guide') === '1') return;
     let last = '';
     try { last = localStorage.getItem(LAST_EXPENSE_GROUP_KEY) || ''; } catch { /* private mode etc. */ }
     if (last && groups.some((g: any) => g.id === last && !g.archived)) setGroupId(last);
-  }, [fromReceipt, groups, groupId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [groups, groupId]);
+  // remembered the moment a group is chosen, not only after saving
+  React.useEffect(() => {
+    if (!groupId) return;
+    try { localStorage.setItem(LAST_EXPENSE_GROUP_KEY, groupId); } catch { /* ignore */ }
+  }, [groupId]);
 
   const [groupMembersValue] = useCollection(
     groupId ? query(collection(db, 'members'), where('groupId', '==', groupId)) : null
@@ -231,6 +257,11 @@ export default function AddExpense() {
 
 
   const selectedGroup = groups.find(g => g.id === groupId);
+  // Only when the person paying is the signed-in person alone (not someone else, not several people), and the bucket is in the group's currency.
+  const iPayAlone = payerMode === 'single' && (!paidBy || paidBy === user?.uid) && !searchParams.get('settleWith');
+  const bucketChoices = iPayAlone ? myBuckets.filter((b) => b.currency === selectedGroup?.currency && !(b.kind === 'card' && entryType === 'income')) : [];
+  const wantedBucketId = bucketChoice || getLastBucket(user?.uid);
+  const activeBucket = bucketChoices.find((b) => b.id === wantedBucketId) || null;
   // "Add a friend or family member" under who paid, opening the same invite sheet as the group page, without leaving this expense
   const [showInviteSheet, setShowInviteSheet] = useState(false);
   // Blank (not a "$" default) until a group is actually selected, since there's no currency
@@ -560,11 +591,13 @@ export default function AddExpense() {
         description,
         category,
         date,
+        ...(/^\d{2}:\d{2}$/.test(time) ? { time } : {}),
         paidBy: payerMode === 'multiple' ? (payerIds[0] || user.uid) : (paidBy || user.uid),
         ...(payerMode === 'multiple' && payerIds.length > 0
           ? { payers: payerIds.map((uid) => ({ userId: uid, amount: payerAmounts[uid] || 0 })) }
           : {}),
         paymentMethod,
+        ...(activeBucket ? { bucketId: activeBucket.id } : {}),
         addedBy: user.uid,
         type: entryType,
         createdAt: new Date().toISOString(),
@@ -600,6 +633,14 @@ export default function AddExpense() {
         }),
         'add expense',
       );
+      if (activeBucket) {
+        // moves the bucket's balance and writes its log row (private to this person)
+        recordBucketEntry({
+          bucket: activeBucket, expenseId: expenseRef.id, groupId, groupName: selectedGroup?.name,
+          type: entryType, amount: evaluatedAmount, description, category, date, time,
+        }).catch((err) => console.error('bucket entry failed', err));
+      }
+      if (user && bucketChoice) setLastBucket(user.uid, bucketChoice);
       trackEvent(isIncome ? 'income_added' : 'expense_added', { category, value: evaluatedAmount });
       // expenseRef.id is already known client-side (doc() generates it locally before the write
       // even lands) — no need to wait on fireWrite's promise for this hand-off.
@@ -744,460 +785,38 @@ export default function AddExpense() {
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-[85] flex items-end sm:items-center justify-center">
-      <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={handleClose} />
-      <div className="relative w-full sm:max-w-lg sm:max-h-[85vh] h-[92vh] sm:h-auto bg-surface text-on-surface rounded-t-3xl sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden">
-      <AnimatePresence>
-        {showSuccess && (
-          <motion.div
-            initial={{ opacity: 0, y: -20 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -20 }}
-            className="fixed top-20 left-1/2 -translate-x-1/2 z-[100] bg-success text-white px-6 py-3 rounded-2xl font-bold shadow-2xl flex items-center gap-2 whitespace-nowrap"
-          >
-            <span className="material-symbols-outlined">check_circle</span>
-            {entryType === 'income' ? t('addExpense.incomeAddedSuccess') : t('addExpense.expenseAddedSuccess')}
-          </motion.div>
-        )}
-      </AnimatePresence>
+  // the phone's number keyboard has no plus or minus key, so sums like 500-50 or 20+30 need their own buttons (tapping the other one swaps the sign)
+  const signButtons = (size: string) => (
+    <>
+      <button
+        type="button"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => setAmount((v) => (v ? v.replace(/[+-]$/, '') + '+' : v))}
+        aria-label="Add another amount"
+        className={clsx('shrink-0 rounded-xl bg-success/10 text-success font-black leading-none flex items-center justify-center active:scale-90', size)}
+      >
+        +
+      </button>
+      <button
+        type="button"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => setAmount((v) => (v ? v.replace(/[+-]$/, '') + '-' : v))}
+        aria-label="Subtract an amount"
+        className={clsx('shrink-0 rounded-xl bg-error/10 text-error font-black leading-none flex items-center justify-center active:scale-90', size)}
+      >
+        −
+      </button>
+    </>
+  );
 
-      <header className="px-4 py-2 border-b border-border-subtle bg-white flex justify-between items-center shrink-0">
-        <button
-          type="button"
-          onClick={() => setIsFavorite((v) => !v)}
-          className={clsx('w-9 h-9 flex items-center justify-center rounded-full transition-colors', isFavorite ? 'text-warning' : 'text-text-muted/40 hover:text-text-muted')}
-          aria-label={isFavorite ? t('addExpense.removeFavorite') : t('addExpense.markFavorite')}
-          title={isFavorite ? t('addExpense.removeFavorite') : t('addExpense.markFavorite')}
-        >
-          <span className="material-symbols-outlined text-[20px] block" style={{ fontVariationSettings: `'FILL' ${isFavorite ? 1 : 0}` }}>
-            star
-          </span>
-        </button>
-        <div className="flex items-center gap-2">
-          <h1 className="text-lg font-bold text-primary">{t('addExpense.addExpenseIncome')}</h1>
-          {voiceAvailable && (
-            <button
-              type="button"
-              onClick={() => setShowVoice(true)}
-              className="w-9 h-9 flex items-center justify-center rounded-full bg-primary text-white shadow-sm active:scale-95"
-              aria-label={t('voiceExpense.talk')}
-              title={t('voiceExpense.talk')}
-            >
-              <span className="material-symbols-outlined text-[20px]">mic</span>
-            </button>
-          )}
-        </div>
-        <button onClick={handleClose} className="p-1.5 hover:bg-surface rounded-full text-text-muted" aria-label={t('common.close')}>
-          <span className="material-symbols-outlined text-[22px]">close</span>
-        </button>
-      </header>
-
-      <div className="flex-1 overflow-y-auto px-4 py-4">
-        {receiptInfo && <ReceiptBanner info={receiptInfo} amount={amount} onPickAmount={setAmount} />}
-        <main className="max-w-md mx-auto w-full space-y-4 pb-4">
-          {selectedGroup?.incomeEnabled && (
-            <div className="flex gap-1.5" data-tour="expense-type-toggle">
-              <button
-                type="button"
-                onClick={() => setEntryType('expense')}
-                className={clsx(
-                  'flex-1 h-12 rounded-xl border transition-all flex items-center justify-center gap-2',
-                  entryType === 'expense' ? 'bg-primary text-white border-primary' : 'bg-white text-text-muted border-border-subtle'
-                )}
-              >
-                <span className="material-symbols-outlined text-[18px]">remove_circle</span>
-                <span className="text-xs font-bold uppercase tracking-wide">{t('addExpense.expense')}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setEntryType('income')}
-                className={clsx(
-                  'flex-1 h-12 rounded-xl border transition-all flex items-center justify-center gap-2',
-                  entryType === 'income' ? 'bg-success text-white border-success' : 'bg-white text-text-muted border-border-subtle'
-                )}
-              >
-                <span className="material-symbols-outlined text-[18px]">add_circle</span>
-                <span className="text-xs font-bold uppercase tracking-wide">{t('addExpense.income')}</span>
-              </button>
-            </div>
-          )}
-
-          <div className="bg-white rounded-2xl border border-border-subtle shadow-sm">
-          {guideReached('amount') && (
-          <section className={clsx("p-3", guideWrapClass('amount'))} data-tour="expense-amount">
-          {stepBadge('amount')}
-          <div className="flex items-start justify-between gap-2 mb-1">
-            <label className="text-[10px] font-bold text-text-muted uppercase tracking-wider">{t('addExpense.amount')} <span className="text-error">*</span></label>
-            {groupId && budget && (() => {
-              const signedEntryAmount = entryType === 'income' ? 0 : (evaluatedAmount || 0);
-              const projectedRemaining = budget.amount - monthSpendSoFar - signedEntryAmount;
-              const isOver = projectedRemaining < 0;
-              // Category line only shows once that category actually has a % of the budget set
-              // aside for it — otherwise there's nothing to project against.
-              // Rounded to the nearest rupee before comparing — categoryBudgetPct is stored to 4
-              // decimal places (see ManageGroup.tsx's handleSaveCategoryBudget) precisely so an
-              // exact amount entry like ₹68,000 round-trips back to ₹68,000, but the raw
-              // reconstruction (budget × pct ÷ 100) can still land a fraction of a rupee off
-              // (e.g. ₹67,999.95) — comparing that unrounded showed "₹0.05 over" against a
-              // category that was actually exactly on budget.
-              const categoryBudgetAmount = Math.round((budget.amount * categoryBudgetPct) / 100);
-              const categoryProjectedRemaining = categoryBudgetAmount - categorySpendSoFar - signedEntryAmount;
-              const isCategoryOver = categoryProjectedRemaining < 0;
-              return (
-                <span className="text-right shrink-0">
-                  <span className={clsx('block text-[10px] font-bold', isOver ? 'text-error' : 'text-success')}>
-                    {isOver ? t('addExpense.overBudgetBy') : t('addExpense.remainingBudget')} {currencySymbol}{Math.abs(projectedRemaining).toLocaleString(undefined, { minimumFractionDigits: 2 })}
-                  </span>
-                  {entryType === 'expense' && categoryBudgetPct > 0 && (
-                    <span className={clsx('block text-[10px] font-bold', isCategoryOver ? 'text-error' : 'text-primary')}>
-                      {t('addExpense.categoryBudgetLine', {
-                        category: t(`category.${category}`),
-                        label: isCategoryOver ? t('addExpense.overBudgetBy') : t('addExpense.remainingBudget'),
-                        amount: `${currencySymbol}${Math.abs(categoryProjectedRemaining).toLocaleString(undefined, { minimumFractionDigits: 2 })}`,
-                      })}
-                    </span>
-                  )}
-                </span>
-              );
-            })()}
-          </div>
-          <div className="flex items-center justify-center gap-2">
-            <div className="flex items-center justify-center gap-1" data-amount-field="true">
-              {groupId && <span className="text-xl font-bold text-primary">{currencySymbol}</span>}
-              <input
-                type="text"
-                inputMode="decimal"
-                value={amount}
-                onChange={(e) => {
-                  // only digits, a decimal point and the +/- used for sums like "20+30-5"
-                  setAmount(e.target.value.replace(/[^0-9.+-]/g, ''));
-                  if (formErrors.amount) setFormErrors((prev) => ({ ...prev, amount: '' }));
-                }}
-                placeholder={t('addExpense.amountPlaceholder')}
-                className="text-xl font-bold text-primary bg-transparent border-none focus:ring-0 p-0 w-32 text-center placeholder:opacity-20 placeholder:text-sm"
-              />
-              {/* the phone's number keyboard has no plus or minus key, so sums like 500-50 or 20+30 need their own buttons (tapping the other one swaps the sign) */}
-              <button
-                type="button"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => setAmount((v) => (v ? v.replace(/[+-]$/, '') + '+' : v))}
-                aria-label="Add another amount"
-                className="shrink-0 w-9 h-9 rounded-xl bg-success/10 text-success text-2xl font-black leading-none flex items-center justify-center active:scale-90"
-              >
-                +
-              </button>
-              <button
-                type="button"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => setAmount((v) => (v ? v.replace(/[+-]$/, '') + '-' : v))}
-                aria-label="Subtract an amount"
-                className="shrink-0 w-9 h-9 rounded-xl bg-error/10 text-error text-2xl font-black leading-none flex items-center justify-center active:scale-90"
-              >
-                −
-              </button>
-            </div>
-            {hasAmountSumOperator(amount) && evaluatedAmount !== null && (
-              <span className="text-xs font-bold text-success bg-success/10 px-2 py-1 rounded-lg whitespace-nowrap">
-                = {currencySymbol}{evaluatedAmount.toFixed(2)}
-              </span>
-            )}
-          </div>
-          {formErrors.amount && <p className="text-xs text-error font-bold text-center mt-1">{formErrors.amount}</p>}
-          {guideActive('amount') && (
-            <button
-              type="button"
-              onClick={() => { if (evaluatedAmount && evaluatedAmount > 0) goToNextGuideStep(); }}
-              disabled={!(evaluatedAmount && evaluatedAmount > 0)}
-              className="text-[11px] font-bold text-primary hover:underline disabled:opacity-40 disabled:no-underline mt-1"
-            >
-              Next →
-            </button>
-          )}
-        </section>
-        )}
-
-        {guideReached('description') && (
-        <div className={clsx("space-y-1.5 px-3 pb-3", guideWrapClass('description'))}>
-        {stepBadge('description')}
-        <div>
-          <div className="space-y-1 relative">
-            <label className="text-[10px] font-bold text-text-muted px-1 uppercase tracking-wider">{t('addExpense.description')} <span className="text-error">*</span></label>
-            <input
-              value={description}
-              onChange={(e) => { setDescription(e.target.value); if (formErrors.description) setFormErrors((prev) => ({ ...prev, description: '' })); }}
-              onFocus={() => setDescriptionFocused(true)}
-              onBlur={() => setDescriptionFocused(false)}
-              type="text"
-              placeholder={t('addExpense.descriptionPlaceholder')}
-              className={clsx('w-full h-10 bg-white px-3 rounded-lg border focus:ring-2 focus:ring-primary/20 outline-none transition-all placeholder:text-text-muted/40 text-sm font-medium', formErrors.description ? 'border-error' : 'border-border-subtle')}
-            />
-            {formErrors.description && <p className="text-xs text-error font-bold px-1 mt-1">{formErrors.description}</p>}
-            {descriptionFocused && descriptionSuggestions.length > 0 && (
-              <div className="absolute top-full left-0 right-0 mt-1 bg-white rounded-xl border border-border-subtle shadow-lg z-20 overflow-hidden">
-                {descriptionSuggestions.map((d) => (
-                  <button
-                    key={d}
-                    type="button"
-                    // Fires before the input's onBlur (mousedown precedes blur), so the click
-                    // still lands here instead of the dropdown vanishing out from under it.
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => setDescription(d)}
-                    className="w-full text-left px-3 py-2 text-xs font-medium text-on-surface hover:bg-surface truncate"
-                  >
-                    {d}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-        {guideActive('description') && (
-          <button type="button" onClick={goToNextGuideStep} disabled={!description.trim()} className="text-[11px] font-bold text-primary hover:underline disabled:opacity-40 disabled:no-underline px-1">Next →</button>
-        )}
-        </div>
-        )}
-
-          </div>
-
-        {guideReached('category') && (
-        <section className={clsx("space-y-1.5", guideWrapClass('category'))} data-tour="expense-category">
-          {stepBadge('category')}
-          <div className="flex items-center justify-between px-1">
-            <h2 className="text-[10px] font-bold text-primary uppercase tracking-widest opacity-60">{t('addExpense.category')}</h2>
-            {/* Informational only — set by the group's owner/admin in Manage Group, every member
-                just sees the current classification here so they know how their spend will be
-                counted in the group's Essential/Optional filter and chart. */}
-            {entryType !== 'income' && category && (
-              <span className={clsx(
-                'text-[9px] font-bold px-2 py-0.5 rounded-full',
-                getCategoryClassification(selectedGroup, category) === 'essential'
-                  ? 'bg-success/10 text-success'
-                  : 'bg-warning/10 text-warning',
-              )}>
-                {getCategoryClassification(selectedGroup, category) === 'essential' ? t('common.essential') : t('common.optional')}
-              </span>
-            )}
-          </div>
-          <div className="grid grid-cols-5 gap-x-1.5 gap-y-2.5">
-            {activeCategories.map(cat => {
-              const catLabel = getCategoryNameOverride(selectedGroup, cat.id) || t(`${entryType === 'income' ? 'income' : 'category'}.${cat.id}`);
-              const picked = category === cat.id;
-              return (
-                <button
-                  key={cat.id}
-                  type="button"
-                  onClick={() => { setCategory(cat.id); if (guideActive('category')) goToNextGuideStep(); }}
-                  className="flex flex-col items-center gap-1 active:scale-95 transition-all"
-                >
-                  <span className={clsx('rounded-full p-[3px] transition-all', picked ? 'ring-[3px] ring-primary' : 'ring-0')}>
-                    <CategoryBadge id={cat.id} icon={cat.icon} size={44} />
-                  </span>
-                  <span className={clsx('text-[10px] leading-tight text-center truncate w-full px-0.5', picked ? 'font-extrabold text-primary' : 'font-bold text-text-muted')}>
-                    {catLabel}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-          {guideActive('category') && (
-            <button type="button" onClick={goToNextGuideStep} className="text-[11px] font-bold text-primary hover:underline px-1">Looks good, Next →</button>
-          )}
-        </section>
-        )}
-
-
-        {guideReached('favorite') && (
-          <div className="space-y-1.5">
-            {stepBadge('favorite')}
-            <p className="text-[10px] text-text-muted px-1">
-              {favorites.length > 0
-                ? '👉 Tap a favorite below to instantly reuse it, or tap the ⭐ at the top of this form to save what you\'re entering now as a new favorite.'
-                : '👉 Tap the ⭐ at the top of this form to save this expense as a favorite — it\'ll show up here next time for one-tap reuse.'}
-            </p>
-            {guideActive('favorite') && (
-              <button type="button" onClick={goToNextGuideStep} className="text-[11px] font-bold text-primary hover:underline px-1">Next →</button>
-            )}
-          </div>
-        )}
-        {favorites.length > 0 && (
-          <section className={clsx("bg-white rounded-2xl border border-border-subtle overflow-hidden", guideWrapClass('favorite'))}>
-            <button
-              type="button"
-              onClick={() => setShowFavorites((v) => !v)}
-              className="w-full flex items-center justify-between px-3 h-11"
-            >
-              <span className="flex items-center gap-1.5 text-sm font-bold text-on-surface">
-                <span className="material-symbols-outlined text-[18px] text-warning" style={{ fontVariationSettings: "'FILL' 1" }}>star</span>
-                {t('addExpense.useAFavorite', { count: favorites.length })}
-              </span>
-              <span className="material-symbols-outlined text-text-muted text-[18px]">{showFavorites ? 'expand_less' : 'expand_more'}</span>
-            </button>
-            {showFavorites && (
-              <div className="flex gap-2 overflow-x-auto p-3 pt-0 no-scrollbar">
-                {favorites.map((fav) => {
-                  const favCat = (fav.type === 'income' ? INCOME_CATEGORIES : CATEGORIES).find((c) => c.id === fav.category);
-                  const favGroup = groups.find((g) => g.id === fav.groupId);
-                  // The "x" only ever removes MY OWN vote (see handleRemoveFavorite's own doc
-                  // comment) — showing it unconditionally on a favorite someone ELSE in the group
-                  // starred meant tapping it silently did nothing (their uid was never in
-                  // favoritedBy to remove), which read as "I can't remove this favorite" with no
-                  // visible reason why, especially confusing when it was the only one left.
-                  const isMyFavorite = !!user && (fav.favoritedBy || []).includes(user.uid);
-                  return (
-                    <div
-                      key={fav.id}
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => handlePickFavorite(fav)}
-                      onKeyDown={(e) => { if (e.key === 'Enter') handlePickFavorite(fav); }}
-                      className="relative shrink-0 w-32 text-left bg-surface p-2.5 rounded-xl border border-border-subtle hover:border-primary/40 active:scale-[0.97] transition-all cursor-pointer"
-                    >
-                      {isMyFavorite ? (
-                        <button
-                          type="button"
-                          onClick={(e) => handleRemoveFavorite(fav, e)}
-                          className="absolute top-1 right-1 p-0.5 rounded-full text-text-muted/50 hover:text-error hover:bg-error/10"
-                          aria-label={t('addExpense.removeFavorite')}
-                          title={t('addExpense.removeFavorite')}
-                        >
-                          <span className="material-symbols-outlined text-[14px] block">close</span>
-                        </button>
-                      ) : (
-                        <span
-                          className="absolute top-1 right-1 material-symbols-outlined text-[14px] text-warning/60"
-                          style={{ fontVariationSettings: "'FILL' 1" }}
-                          title={t('addExpense.favoritedByOther')}
-                        >
-                          star
-                        </span>
-                      )}
-                      <CategoryBadge id={fav.category} icon={favCat?.icon || '🧾'} size={30} />
-                      <span className="block text-xs font-bold text-on-surface truncate mt-1 pr-3">{fav.description || t('addExpense.untitled')}</span>
-                      <span className={clsx('block text-[11px] font-bold', fav.type === 'income' ? 'text-success' : 'text-primary')}>
-                        {fav.type === 'income' ? '+' : ''}{getCurrencySymbol(favGroup?.currency)}{Number(fav.amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
-                      </span>
-                      {favGroup && (
-                        <span className="block text-[9px] text-text-muted font-bold uppercase tracking-wider truncate mt-0.5">{favGroup.name}</span>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-        )}
-
-
-          <div className="bg-white rounded-2xl border border-border-subtle shadow-sm divide-y divide-border-subtle">
-          <div className="px-3 py-2.5">
-        {guideReached('group') && (
-        <div className={clsx("space-y-1.5", guideWrapClass('group'))}>
-        {stepBadge('group')}
-        <div className="flex items-start gap-2">
-          <div className="flex-1 min-w-0">
-            {groupLocked && selectedGroup ? (
-              <div className="flex items-center justify-between h-9">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="material-symbols-outlined text-primary text-[18px] shrink-0">{selectedGroup.icon || 'home'}</span>
-                  <span className="text-sm font-bold text-primary truncate">{selectedGroup.name}</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setGroupLocked(false)}
-                  className="text-[11px] font-bold text-primary underline shrink-0"
-                >
-                  {t('addExpense.change')}
-                </button>
-              </div>
-            ) : (
-              <div className="space-y-1">
-                <label className="text-[10px] font-bold text-text-muted px-1 uppercase tracking-wider">{t('addExpense.group')} <span className="text-error">*</span></label>
-                <select
-                  value={groupId}
-                  onChange={(e) => {
-                    setGroupId(e.target.value);
-                    if (formErrors.group) setFormErrors((prev) => ({ ...prev, group: '' }));
-                    if (guideActive('group') && e.target.value) goToNextGuideStep();
-                  }}
-                  className={clsx('w-full h-11 bg-white px-3 rounded-xl border outline-none focus:ring-2 focus:ring-primary/20 text-sm font-bold text-primary', formErrors.group ? 'border-error' : 'border-border-subtle')}
-                >
-                  <option value="">{t('addExpense.selectGroup')}</option>
-                  {selectableGroups.map((group: any) => (
-                    <option key={group.id} value={group.id}>{group.name}</option>
-                  ))}
-                </select>
-                {formErrors.group && <p className="text-xs text-error font-bold px-1 mt-1">{formErrors.group}</p>}
-              </div>
-            )}
-          </div>
-
-        </div>
-        {guideActive('group') && groupId && (
-          <button type="button" onClick={goToNextGuideStep} className="text-[11px] font-bold text-primary hover:underline px-1">Next →</button>
-        )}
-        </div>
-        )}
-
-          </div>
-          <div className="px-3 py-2.5 flex items-center justify-between gap-3">
-            <label className="text-sm font-bold text-text-muted shrink-0">{t('addExpense.date')}</label>
-            <input
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-              type="date"
-              className="h-9 bg-surface px-3 rounded-lg border border-border-subtle focus:ring-2 focus:ring-primary/20 outline-none text-sm font-bold text-on-surface"
-            />
-          </div>
-          <div className="px-3 py-2.5">
-            <ImageAttachments images={images} onChange={setImages} label={t('addExpense.addReceiptPhoto')} />
-          </div>
-        {guideReached('recurring') && (
-        <section className={clsx("px-3 py-2.5 space-y-3", guideWrapClass('recurring'))}>
-            {stepBadge('recurring')}
-            <button
-              type="button"
-              onClick={() => setMakeRecurring((v) => !v)}
-              className="w-full flex items-center gap-2.5"
-            >
-              <span className={clsx(
-                'w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-all',
-                makeRecurring ? 'bg-primary text-white' : 'bg-surface text-text-muted',
-              )}>
-                <span className="material-symbols-outlined text-[18px]">event_repeat</span>
-              </span>
-              <span className="flex-1 text-left">
-                <span className="block text-sm font-bold text-on-surface">{t('addExpense.makeRecurring')}</span>
-                <span className="block text-[11px] text-text-muted">{t('addExpense.makeRecurringDesc')}</span>
-              </span>
-              <span className={clsx(
-                'w-10 h-6 rounded-full p-0.5 transition-all shrink-0',
-                makeRecurring ? 'bg-primary' : 'bg-surface-container',
-              )}>
-                <span className={clsx(
-                  'block w-5 h-5 rounded-full bg-white shadow-sm transition-transform',
-                  makeRecurring && 'translate-x-4',
-                )} />
-              </span>
-            </button>
-            {makeRecurring && (
-              <div className="border-t border-border-subtle pt-3">
-                <FrequencyPicker config={recurFreqConfig} onChange={setRecurFreqConfig} />
-              </div>
-            )}
-            {guideActive('recurring') && (
-              <button type="button" onClick={goToNextGuideStep} className="text-[11px] font-bold text-primary hover:underline">{makeRecurring ? 'Next →' : 'Skip, Next →'}</button>
-            )}
-          </section>
-        )}
-
-          </div>
-
-        {guideReached('split') && splitApplies && (
+  // The split / who-paid section. Aurora shows it above the category choice as one collapsed line (default: equally, everyone, paid by you) that opens to the full options.
+  const splitOnTop = look === 'aurora' && guideDone;
+  const splitBlock = (
+        guideReached('split') && splitApplies && (
           <motion.div
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: 'auto' }}
-            className={clsx("space-y-4 border-t border-border-subtle pt-4 mt-2 overflow-hidden", guideWrapClass('split'))}
+            className={clsx(splitOnTop ? "space-y-4 pt-3 overflow-hidden" : "space-y-4 border-t border-border-subtle pt-4 mt-2 overflow-hidden", guideWrapClass('split'))}
           >
             {stepBadge('split')}
             <PayerPicker
@@ -1427,7 +1046,525 @@ export default function AddExpense() {
               </button>
             )}
           </motion.div>
+        )
+  );
+
+  // The group picker. Aurora puts it at the very top of the form (once the first-time guide is finished); the guide and the Classic look keep it in the details card.
+  const groupOnTop = look === 'aurora' && guideDone;
+  const groupBlock = (
+    <>
+        {guideReached('group') && (
+        <div className={clsx("space-y-1.5", guideWrapClass('group'))}>
+        {stepBadge('group')}
+        <div className="flex items-start gap-2">
+          <div className="flex-1 min-w-0">
+            {groupLocked && selectedGroup ? (
+              <div className="flex items-center justify-between h-9">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="material-symbols-outlined text-primary text-[18px] shrink-0">{selectedGroup.icon || 'home'}</span>
+                  <span className="text-sm font-bold text-primary truncate">{selectedGroup.name}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setGroupLocked(false)}
+                  className="text-[11px] font-bold text-primary underline shrink-0"
+                >
+                  {t('addExpense.change')}
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold text-text-muted px-1 uppercase tracking-wider">{t('addExpense.group')} <span className="text-error">*</span></label>
+                <select
+                  value={groupId}
+                  onChange={(e) => {
+                    setGroupId(e.target.value);
+                    if (formErrors.group) setFormErrors((prev) => ({ ...prev, group: '' }));
+                    if (guideActive('group') && e.target.value) goToNextGuideStep();
+                  }}
+                  className={clsx('w-full h-11 bg-white px-3 rounded-xl border outline-none focus:ring-2 focus:ring-primary/20 text-sm font-bold text-primary', formErrors.group ? 'border-error' : 'border-border-subtle')}
+                >
+                  <option value="">{t('addExpense.selectGroup')}</option>
+                  {selectableGroups.map((group: any) => (
+                    <option key={group.id} value={group.id}>{group.name}</option>
+                  ))}
+                </select>
+                {formErrors.group && <p className="text-xs text-error font-bold px-1 mt-1">{formErrors.group}</p>}
+              </div>
+            )}
+          </div>
+
+        </div>
+        {guideActive('group') && groupId && (
+          <button type="button" onClick={goToNextGuideStep} className="text-[11px] font-bold text-primary hover:underline px-1">Next →</button>
         )}
+        </div>
+        )}
+    </>
+  );
+
+  return (
+    <div className="fixed inset-0 z-[85] flex items-end sm:items-center justify-center">
+      <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={handleClose} />
+      <div data-entry={entryType} className={clsx('relative w-full sm:max-w-lg sm:max-h-[85vh] h-[92vh] sm:h-auto bg-surface text-on-surface rounded-t-3xl sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden', look === 'aurora' && 'fl-aurora-add')}>
+      <AnimatePresence>
+        {showSuccess && (
+          <motion.div
+            initial={{ opacity: 0, y: -20 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -20 }}
+            className="fixed top-20 left-1/2 -translate-x-1/2 z-[100] bg-success text-white px-6 py-3 rounded-2xl font-bold shadow-2xl flex items-center gap-2 whitespace-nowrap"
+          >
+            <span className="material-symbols-outlined">check_circle</span>
+            {entryType === 'income' ? t('addExpense.incomeAddedSuccess') : t('addExpense.expenseAddedSuccess')}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <header className="px-4 py-2 border-b border-border-subtle bg-white flex justify-between items-center shrink-0">
+        {look === 'aurora' ? <span className="w-9 h-9" aria-hidden /> : <button
+          type="button"
+          onClick={() => setIsFavorite((v) => !v)}
+          className={clsx('w-9 h-9 flex items-center justify-center rounded-full transition-colors', isFavorite ? 'text-warning' : 'text-text-muted/40 hover:text-text-muted')}
+          aria-label={isFavorite ? t('addExpense.removeFavorite') : t('addExpense.markFavorite')}
+          title={isFavorite ? t('addExpense.removeFavorite') : t('addExpense.markFavorite')}
+        >
+          <span className="material-symbols-outlined text-[20px] block" style={{ fontVariationSettings: `'FILL' ${isFavorite ? 1 : 0}` }}>
+            star
+          </span>
+        </button>}
+        <div className="flex items-center gap-2">
+          <h1 className="text-lg font-bold text-primary">{t('addExpense.addExpenseIncome')}</h1>
+          {voiceAvailable && (
+            <button
+              type="button"
+              onClick={() => setShowVoice(true)}
+              className="w-9 h-9 flex items-center justify-center rounded-full bg-primary text-white shadow-sm active:scale-95"
+              aria-label={t('voiceExpense.talk')}
+              title={t('voiceExpense.talk')}
+            >
+              <span className="material-symbols-outlined text-[20px]">mic</span>
+            </button>
+          )}
+        </div>
+        <button onClick={handleClose} className="p-1.5 hover:bg-surface rounded-full text-text-muted" aria-label={t('common.close')}>
+          <span className="material-symbols-outlined text-[22px]">close</span>
+        </button>
+      </header>
+
+      <div className="flex-1 overflow-y-auto px-4 py-4">
+        {receiptInfo && <ReceiptBanner info={receiptInfo} amount={amount} onPickAmount={setAmount} />}
+        <main className="max-w-md mx-auto w-full space-y-4 pb-4">
+          {groupOnTop && <div className="bg-white rounded-2xl border border-border-subtle px-3 py-2.5">{groupBlock}</div>}
+          {selectedGroup?.incomeEnabled && (
+            <div className="flex gap-1.5" data-tour="expense-type-toggle">
+              <button
+                type="button"
+                onClick={() => setEntryType('expense')}
+                className={clsx(
+                  'flex-1 h-12 rounded-xl border transition-all flex items-center justify-center gap-2',
+                  entryType === 'expense' ? 'bg-primary text-white border-primary' : 'bg-white text-text-muted border-border-subtle'
+                )}
+              >
+                <span className="material-symbols-outlined text-[18px]">remove_circle</span>
+                <span className="text-xs font-bold uppercase tracking-wide">{t('addExpense.expense')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setEntryType('income')}
+                className={clsx(
+                  'flex-1 h-12 rounded-xl border transition-all flex items-center justify-center gap-2',
+                  entryType === 'income' ? 'bg-success text-white border-success' : 'bg-white text-text-muted border-border-subtle'
+                )}
+              >
+                <span className="material-symbols-outlined text-[18px]">add_circle</span>
+                <span className="text-xs font-bold uppercase tracking-wide">{t('addExpense.income')}</span>
+              </button>
+            </div>
+          )}
+
+          <div className="bg-white rounded-2xl border border-border-subtle shadow-sm">
+          {guideReached('amount') && (
+          <section className={clsx("p-3", guideWrapClass('amount'))} data-tour="expense-amount">
+          {stepBadge('amount')}
+          <div className="flex items-start justify-between gap-2 mb-1">
+            <label className="text-[10px] font-bold text-text-muted uppercase tracking-wider">{t('addExpense.amount')} <span className="text-error">*</span></label>
+            {groupId && budget && (() => {
+              const signedEntryAmount = entryType === 'income' ? 0 : (evaluatedAmount || 0);
+              const projectedRemaining = budget.amount - monthSpendSoFar - signedEntryAmount;
+              const isOver = projectedRemaining < 0;
+              // Category line only shows once that category actually has a % of the budget set
+              // aside for it — otherwise there's nothing to project against.
+              // Rounded to the nearest rupee before comparing — categoryBudgetPct is stored to 4
+              // decimal places (see ManageGroup.tsx's handleSaveCategoryBudget) precisely so an
+              // exact amount entry like ₹68,000 round-trips back to ₹68,000, but the raw
+              // reconstruction (budget × pct ÷ 100) can still land a fraction of a rupee off
+              // (e.g. ₹67,999.95) — comparing that unrounded showed "₹0.05 over" against a
+              // category that was actually exactly on budget.
+              const categoryBudgetAmount = Math.round((budget.amount * categoryBudgetPct) / 100);
+              const categoryProjectedRemaining = categoryBudgetAmount - categorySpendSoFar - signedEntryAmount;
+              const isCategoryOver = categoryProjectedRemaining < 0;
+              return (
+                <span className="text-right shrink-0 fl-au-hide">
+                  <span className={clsx('block text-[10px] font-bold', isOver ? 'text-error' : 'text-success')}>
+                    {isOver ? t('addExpense.overBudgetBy') : t('addExpense.remainingBudget')} {currencySymbol}{Math.abs(projectedRemaining).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                  </span>
+                  {entryType === 'expense' && categoryBudgetPct > 0 && (
+                    <span className={clsx('block text-[10px] font-bold', isCategoryOver ? 'text-error' : 'text-primary')}>
+                      {t('addExpense.categoryBudgetLine', {
+                        category: t(`category.${category}`),
+                        label: isCategoryOver ? t('addExpense.overBudgetBy') : t('addExpense.remainingBudget'),
+                        amount: `${currencySymbol}${Math.abs(categoryProjectedRemaining).toLocaleString(undefined, { minimumFractionDigits: 2 })}`,
+                      })}
+                    </span>
+                  )}
+                </span>
+              );
+            })()}
+          </div>
+          <div className="flex items-center justify-center gap-2">
+            <div className="flex items-center justify-center gap-1" data-amount-field="true">
+              {groupId && <span className="text-xl font-bold text-primary">{currencySymbol}</span>}
+              <input
+                ref={amountInputRef}
+                type="text"
+                inputMode="decimal"
+                value={amount}
+                onChange={(e) => {
+                  // only digits, a decimal point and the +/- used for sums like "20+30-5"
+                  setAmount(e.target.value.replace(/[^0-9.+-]/g, ''));
+                  if (formErrors.amount) setFormErrors((prev) => ({ ...prev, amount: '' }));
+                }}
+                placeholder={t('addExpense.amountPlaceholder')}
+                className="text-xl font-bold text-primary bg-transparent border-none focus:ring-0 p-0 w-32 text-center placeholder:opacity-20 placeholder:text-sm"
+              />
+              {look !== 'aurora' && signButtons('w-9 h-9 text-2xl')}
+            </div>
+            {hasAmountSumOperator(amount) && evaluatedAmount !== null && (
+              <span className="text-xs font-bold text-success bg-success/10 px-2 py-1 rounded-lg whitespace-nowrap">
+                = {currencySymbol}{evaluatedAmount.toFixed(2)}
+              </span>
+            )}
+            {/* Aurora: the + and − sit to the right of the result, stacked */}
+            {look === 'aurora' && <div className="flex flex-col gap-1 shrink-0">{signButtons('w-9 h-[20px] text-lg')}</div>}
+          </div>
+          {formErrors.amount && <p className="text-xs text-error font-bold text-center mt-1">{formErrors.amount}</p>}
+          {look === 'aurora' && groupId && budget && entryType === 'expense' && (() => {
+            // Aurora: the same budget numbers as the small text above, shown as a ring that moves as you type
+            const catAmt = Math.round((budget.amount * categoryBudgetPct) / 100);
+            const useCat = categoryBudgetPct > 0 && catAmt > 0;
+            const total = useCat ? catAmt : budget.amount;
+            if (!(total > 0)) return null;
+            const used = (useCat ? categorySpendSoFar : monthSpendSoFar) + (evaluatedAmount || 0);
+            const pct = (used / total) * 100;
+            const left = total - used;
+            const col = pct > 100 ? '#ff8fa3' : pct >= 80 ? '#FFD27A' : '#5EEAD4';
+            const C = 2 * Math.PI * 22;
+            return (
+              <div className="fl-add-pulse" aria-live="polite">
+                <span className="r">
+                  <svg width="52" height="52" viewBox="0 0 52 52" aria-hidden="true">
+                    <circle cx="26" cy="26" r="22" stroke="rgba(255,255,255,.1)" strokeWidth="6" fill="none" />
+                    <circle cx="26" cy="26" r="22" stroke={col} strokeWidth="6" fill="none" strokeLinecap="round" strokeDasharray={C} strokeDashoffset={C * (1 - Math.min(100, Math.max(0, pct)) / 100)} />
+                  </svg>
+                  <b style={{ color: col }}>{Math.round(pct)}%</b>
+                </span>
+                <span className="t">
+                  <strong>{left >= 0 ? `${currencySymbol}${Math.round(left).toLocaleString()} left` : `Over by ${currencySymbol}${Math.round(-left).toLocaleString()}`}</strong>
+                  {useCat ? `of ${t(`category.${category}`)} this month` : 'of this month\'s budget'}
+                </span>
+              </div>
+            );
+          })()}
+          {guideActive('amount') && (
+            <button
+              type="button"
+              onClick={() => { if (evaluatedAmount && evaluatedAmount > 0) goToNextGuideStep(); }}
+              disabled={!(evaluatedAmount && evaluatedAmount > 0)}
+              className="text-[11px] font-bold text-primary hover:underline disabled:opacity-40 disabled:no-underline mt-1"
+            >
+              Next →
+            </button>
+          )}
+        </section>
+        )}
+
+        {guideReached('description') && (
+        <div className={clsx("space-y-1.5 px-3 pb-3", guideWrapClass('description'))}>
+        {stepBadge('description')}
+        <div>
+          <div className="space-y-1 relative">
+            <label className="text-[10px] font-bold text-text-muted px-1 uppercase tracking-wider">{t('addExpense.description')} <span className="text-error">*</span></label>
+            <input
+              value={description}
+              onChange={(e) => { setDescription(e.target.value); if (formErrors.description) setFormErrors((prev) => ({ ...prev, description: '' })); }}
+              onFocus={() => setDescriptionFocused(true)}
+              onBlur={() => setDescriptionFocused(false)}
+              type="text"
+              placeholder={t('addExpense.descriptionPlaceholder')}
+              className={clsx('w-full h-10 bg-white px-3 rounded-lg border focus:ring-2 focus:ring-primary/20 outline-none transition-all placeholder:text-text-muted/40 text-sm font-medium', formErrors.description ? 'border-error' : 'border-border-subtle')}
+            />
+            {formErrors.description && <p className="text-xs text-error font-bold px-1 mt-1">{formErrors.description}</p>}
+            {descriptionFocused && descriptionSuggestions.length > 0 && (
+              <div className="absolute top-full left-0 right-0 mt-1 bg-white rounded-xl border border-border-subtle shadow-lg z-20 overflow-hidden">
+                {descriptionSuggestions.map((d) => (
+                  <button
+                    key={d}
+                    type="button"
+                    // Fires before the input's onBlur (mousedown precedes blur), so the click
+                    // still lands here instead of the dropdown vanishing out from under it.
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => setDescription(d)}
+                    className="w-full text-left px-3 py-2 text-xs font-medium text-on-surface hover:bg-surface truncate"
+                  >
+                    {d}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+        {guideActive('description') && (
+          <button type="button" onClick={goToNextGuideStep} disabled={!description.trim()} className="text-[11px] font-bold text-primary hover:underline disabled:opacity-40 disabled:no-underline px-1">Next →</button>
+        )}
+        </div>
+        )}
+
+          </div>
+
+        {bucketChoices.length > 0 && (
+          <BucketPickerRow
+            buckets={bucketChoices}
+            selectedId={activeBucket?.id || ''}
+            onSelect={setBucketChoice}
+            amount={evaluatedAmount || 0}
+            type={entryType === 'income' ? 'income' : 'expense'}
+            symbol={currencySymbol}
+            numberSystem={profile?.numberSystem}
+          />
+        )}
+
+        {splitOnTop && splitApplies && (() => {
+          const n = groupMembers.length;
+          const all = splitMembers.length === n;
+          const kind = splitType === 'percentage' ? 'Split by %' : splitType === 'amount' ? 'Split by amount' : 'Split equally';
+          const who = splitMembers.length === 0 ? 'nobody selected' : all ? `with all ${n}` : `with ${splitMembers.length} of ${n}`;
+          const payer = payerMode === 'multiple' ? 'several people' : (!paidBy || paidBy === user?.uid) ? 'You' : ((groupMembers.find((m: any) => m.userId === paidBy) as any)?.displayName || 'someone');
+          const each = splitType === 'equally' && splitMembers.length > 0 && (evaluatedAmount || 0) > 0 ? ` · ${currencySymbol}${Math.round((evaluatedAmount || 0) / splitMembers.length).toLocaleString()} each` : '';
+          return (
+            <section className="bg-white rounded-2xl border border-border-subtle overflow-hidden" data-tour="expense-split">
+              <button type="button" onClick={() => setSplitOpen((o) => !o)} aria-expanded={splitOpen} className="w-full flex items-center gap-3 px-3 py-2.5 text-left">
+                <span className="material-symbols-outlined text-[20px] text-primary shrink-0">call_split</span>
+                <span className="flex-1 min-w-0">
+                  <span className="block text-sm font-extrabold text-primary truncate">{kind} {who}{each}</span>
+                  <span className="block text-[11px] font-bold text-text-muted truncate">Paid by {payer}</span>
+                </span>
+                <span className="text-[11px] font-bold text-primary shrink-0">{splitOpen ? 'Done' : 'Change'}</span>
+                <span className="material-symbols-outlined text-[20px] text-text-muted shrink-0">{splitOpen ? 'expand_less' : 'expand_more'}</span>
+              </button>
+              {splitOpen && <div className="px-3 pb-3 border-t border-border-subtle">{splitBlock}</div>}
+            </section>
+          );
+        })()}
+
+        {guideReached('category') && (
+        <section className={clsx("space-y-1.5", guideWrapClass('category'))} data-tour="expense-category">
+          {stepBadge('category')}
+          <div className="flex items-center justify-between px-1">
+            <h2 className="text-[10px] font-bold text-primary uppercase tracking-widest opacity-60">{t('addExpense.category')}</h2>
+            {/* Informational only — set by the group's owner/admin in Manage Group, every member
+                just sees the current classification here so they know how their spend will be
+                counted in the group's Essential/Optional filter and chart. */}
+            {entryType !== 'income' && category && (
+              <span className={clsx(
+                'text-[9px] font-bold px-2 py-0.5 rounded-full',
+                getCategoryClassification(selectedGroup, category) === 'essential'
+                  ? 'bg-success/10 text-success'
+                  : 'bg-warning/10 text-warning',
+              )}>
+                {getCategoryClassification(selectedGroup, category) === 'essential' ? t('common.essential') : t('common.optional')}
+              </span>
+            )}
+          </div>
+          <div className="grid grid-cols-5 gap-x-1.5 gap-y-2.5">
+            {activeCategories.map(cat => {
+              const catLabel = getCategoryNameOverride(selectedGroup, cat.id) || t(`${entryType === 'income' ? 'income' : 'category'}.${cat.id}`);
+              const picked = category === cat.id;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => { setCategory(cat.id); if (guideActive('category')) goToNextGuideStep(); }}
+                  className="flex flex-col items-center gap-1 active:scale-95 transition-all"
+                >
+                  <span className={clsx('rounded-full p-[3px] transition-all', picked ? 'ring-[3px] ring-primary' : 'ring-0')}>
+                    <CategoryBadge id={cat.id} icon={cat.icon} size={44} />
+                  </span>
+                  <span className={clsx('text-[10px] leading-tight text-center truncate w-full px-0.5', picked ? 'font-extrabold text-primary' : 'font-bold text-text-muted')}>
+                    {catLabel}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          {guideActive('category') && (
+            <button type="button" onClick={goToNextGuideStep} className="text-[11px] font-bold text-primary hover:underline px-1">Looks good, Next →</button>
+          )}
+        </section>
+        )}
+
+
+        {guideReached('favorite') && (
+          <div className="space-y-1.5">
+            {stepBadge('favorite')}
+            <p className="text-[10px] text-text-muted px-1">
+              {favorites.length > 0
+                ? '👉 Tap a favorite below to instantly reuse it, or tap the ⭐ at the top of this form to save what you\'re entering now as a new favorite.'
+                : '👉 Tap the ⭐ at the top of this form to save this expense as a favorite — it\'ll show up here next time for one-tap reuse.'}
+            </p>
+            {guideActive('favorite') && (
+              <button type="button" onClick={goToNextGuideStep} className="text-[11px] font-bold text-primary hover:underline px-1">Next →</button>
+            )}
+          </div>
+        )}
+        {favorites.length > 0 && (
+          <section className={clsx("bg-white rounded-2xl border border-border-subtle overflow-hidden", guideWrapClass('favorite'))}>
+            <button
+              type="button"
+              onClick={() => setShowFavorites((v) => !v)}
+              className="w-full flex items-center justify-between px-3 h-11"
+            >
+              <span className="flex items-center gap-1.5 text-sm font-bold text-on-surface">
+                <span className="material-symbols-outlined text-[18px] text-warning" style={{ fontVariationSettings: "'FILL' 1" }}>star</span>
+                {t('addExpense.useAFavorite', { count: favorites.length })}
+              </span>
+              <span className="material-symbols-outlined text-text-muted text-[18px]">{showFavorites ? 'expand_less' : 'expand_more'}</span>
+            </button>
+            {showFavorites && (
+              <div className="flex gap-2 overflow-x-auto p-3 pt-0 no-scrollbar">
+                {favorites.map((fav) => {
+                  const favCat = (fav.type === 'income' ? INCOME_CATEGORIES : CATEGORIES).find((c) => c.id === fav.category);
+                  const favGroup = groups.find((g) => g.id === fav.groupId);
+                  // The "x" only ever removes MY OWN vote (see handleRemoveFavorite's own doc
+                  // comment) — showing it unconditionally on a favorite someone ELSE in the group
+                  // starred meant tapping it silently did nothing (their uid was never in
+                  // favoritedBy to remove), which read as "I can't remove this favorite" with no
+                  // visible reason why, especially confusing when it was the only one left.
+                  const isMyFavorite = !!user && (fav.favoritedBy || []).includes(user.uid);
+                  return (
+                    <div
+                      key={fav.id}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => handlePickFavorite(fav)}
+                      onKeyDown={(e) => { if (e.key === 'Enter') handlePickFavorite(fav); }}
+                      className="relative shrink-0 w-32 text-left bg-surface p-2.5 rounded-xl border border-border-subtle hover:border-primary/40 active:scale-[0.97] transition-all cursor-pointer"
+                    >
+                      {isMyFavorite ? (
+                        <button
+                          type="button"
+                          onClick={(e) => handleRemoveFavorite(fav, e)}
+                          className="absolute top-1 right-1 p-0.5 rounded-full text-text-muted/50 hover:text-error hover:bg-error/10"
+                          aria-label={t('addExpense.removeFavorite')}
+                          title={t('addExpense.removeFavorite')}
+                        >
+                          <span className="material-symbols-outlined text-[14px] block">close</span>
+                        </button>
+                      ) : (
+                        <span
+                          className="absolute top-1 right-1 material-symbols-outlined text-[14px] text-warning/60"
+                          style={{ fontVariationSettings: "'FILL' 1" }}
+                          title={t('addExpense.favoritedByOther')}
+                        >
+                          star
+                        </span>
+                      )}
+                      <CategoryBadge id={fav.category} icon={favCat?.icon || '🧾'} size={30} />
+                      <span className="block text-xs font-bold text-on-surface truncate mt-1 pr-3">{fav.description || t('addExpense.untitled')}</span>
+                      <span className={clsx('block text-[11px] font-bold', fav.type === 'income' ? 'text-success' : 'text-primary')}>
+                        {fav.type === 'income' ? '+' : ''}{getCurrencySymbol(favGroup?.currency)}{Number(fav.amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                      </span>
+                      {favGroup && (
+                        <span className="block text-[9px] text-text-muted font-bold uppercase tracking-wider truncate mt-0.5">{favGroup.name}</span>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        )}
+
+
+          <div className="bg-white rounded-2xl border border-border-subtle shadow-sm divide-y divide-border-subtle">
+          {!groupOnTop && (
+          <div className="px-3 py-2.5">
+{groupBlock}
+          </div>
+          )}
+          <div className="px-3 py-2.5 flex items-center justify-between gap-3">
+            <label className="text-sm font-bold text-text-muted shrink-0">{t('addExpense.date')}</label>
+            <div className="flex items-center gap-1.5 min-w-0">
+              <input
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                type="date"
+                className="h-9 min-w-0 w-[138px] bg-surface px-2 rounded-lg border border-border-subtle focus:ring-2 focus:ring-primary/20 outline-none text-[13px] font-bold text-on-surface"
+              />
+              <input
+                value={time}
+                onChange={(e) => setTime(e.target.value)}
+                type="time"
+                aria-label="Time"
+                className="h-9 min-w-0 w-[92px] bg-surface px-2 rounded-lg border border-border-subtle focus:ring-2 focus:ring-primary/20 outline-none text-[13px] font-bold text-on-surface"
+              />
+            </div>
+          </div>
+          <div className="px-3 py-2.5">
+            <ImageAttachments images={images} onChange={setImages} label={t('addExpense.addReceiptPhoto')} />
+          </div>
+        {guideReached('recurring') && (
+        <section className={clsx("px-3 py-2.5 space-y-3", guideWrapClass('recurring'))}>
+            {stepBadge('recurring')}
+            <button
+              type="button"
+              onClick={() => setMakeRecurring((v) => !v)}
+              className="w-full flex items-center gap-2.5"
+            >
+              <span className={clsx(
+                'w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-all',
+                makeRecurring ? 'bg-primary text-white' : 'bg-surface text-text-muted',
+              )}>
+                <span className="material-symbols-outlined text-[18px]">event_repeat</span>
+              </span>
+              <span className="flex-1 text-left">
+                <span className="block text-sm font-bold text-on-surface">{t('addExpense.makeRecurring')}</span>
+                <span className="block text-[11px] text-text-muted">{t('addExpense.makeRecurringDesc')}</span>
+              </span>
+              <span className={clsx(
+                'w-10 h-6 rounded-full p-0.5 transition-all shrink-0',
+                makeRecurring ? 'bg-primary' : 'bg-surface-container',
+              )}>
+                <span className={clsx(
+                  'block w-5 h-5 rounded-full bg-white shadow-sm transition-transform',
+                  makeRecurring && 'translate-x-4',
+                )} />
+              </span>
+            </button>
+            {makeRecurring && (
+              <div className="border-t border-border-subtle pt-3">
+                <FrequencyPicker config={recurFreqConfig} onChange={setRecurFreqConfig} />
+              </div>
+            )}
+            {guideActive('recurring') && (
+              <button type="button" onClick={goToNextGuideStep} className="text-[11px] font-bold text-primary hover:underline">{makeRecurring ? 'Next →' : 'Skip, Next →'}</button>
+            )}
+          </section>
+        )}
+
+          </div>
+
+        {!splitOnTop && splitBlock}
 
       </main>
       </div>
@@ -1447,7 +1584,7 @@ export default function AddExpense() {
           id(s) off to Dashboard.tsx so the group tile highlights whatever was just added. */}
       {guideDone && (
       <div
-        className="shrink-0 bg-white border-t border-border-subtle px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] flex items-center gap-2.5"
+        className="fl-add-foot shrink-0 bg-white border-t border-border-subtle px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] flex items-center gap-2.5"
       >
         <button
           onClick={() => handleSave(true)}

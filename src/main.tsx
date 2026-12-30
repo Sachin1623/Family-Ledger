@@ -5,8 +5,10 @@ import {ErrorBoundary} from './components/ErrorBoundary';
 import './index.css';
 import {keepAppFresh} from './lib/keepAppFresh';
 import {applyCachedBackground} from './lib/appBackground';
+import {initLook} from './lib/look';
 
 applyCachedBackground();
+initLook();
 
 // Prevent benign background Vite HMR or WebSocket connection failures from causing unhandled rejections
 const isHmrError = (err: any): boolean => {

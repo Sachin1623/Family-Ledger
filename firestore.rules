@@ -1716,6 +1716,24 @@ service cloud.firestore {
     // Same dual sharing model as Financial Accounts, including its view-by-default choice (no
     // legacy data to stay compatible with, and a policy number/coverage detail is just as
     // sensitive as a real account balance — see policies.ts's own doc comment).
+    // Expense buckets (a bank account, UPI wallet, credit card or cash an expense was paid from) and their log rows.
+    // Private: only the person who made them can read or change them. Nothing here is visible to a group.
+    match /expenseBuckets/{bucketId} {
+      allow read: if isSignedIn() && resource.data.ownerUid == request.auth.uid;
+      allow create: if isSignedIn() && incoming().ownerUid == request.auth.uid &&
+        incoming().name is string && incoming().name.size() > 0 && incoming().name.size() <= 60 &&
+        incoming().kind in ['bank', 'upi', 'card', 'cash', 'other'] && incoming().balance is number;
+      allow update: if isSignedIn() && resource.data.ownerUid == request.auth.uid && incoming().ownerUid == request.auth.uid &&
+        incoming().name is string && incoming().name.size() > 0 && incoming().name.size() <= 60 && incoming().balance is number;
+      allow delete: if isSignedIn() && resource.data.ownerUid == request.auth.uid;
+    }
+    match /bucketEntries/{entryId} {
+      allow read: if isSignedIn() && resource.data.ownerUid == request.auth.uid;
+      allow create: if isSignedIn() && incoming().ownerUid == request.auth.uid && incoming().amount is number && incoming().delta is number;
+      allow update: if isSignedIn() && resource.data.ownerUid == request.auth.uid && incoming().ownerUid == request.auth.uid;
+      allow delete: if isSignedIn() && resource.data.ownerUid == request.auth.uid;
+    }
+
     match /policies/{policyId} {
       function isPolicyViewer() {
         return isSignedIn() && (

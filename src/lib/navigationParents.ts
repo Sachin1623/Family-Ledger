@@ -25,6 +25,8 @@ const PARENT_OVERRIDES: Record<string, string> = {
   // every tile outside Finance needs its actual tab spelled out or back lands on the wrong one
   // (caught 2026-09-26 on Policy Vault and To-Do, both of which are NOT in the finance tab).
   '/todo': '/tools?category=productivity',
+  '/buckets': '/tools?category=finance',
+  '/buckets/log': '/buckets',
   '/calculator': '/tools?category=finance',
   '/financial-calculators': '/tools?category=finance',
   '/games': '/tools?category=games',
@@ -148,6 +150,11 @@ export function getParentPath(pathname: string, search?: string): string {
     (/^\/groups\/[^/]+\/expenses$/.test(pathname) || /^\/groups\/[^/]+\/manage$/.test(pathname)) &&
     new URLSearchParams(search || '').get('from') === 'dashboard'
   ) {
+    return '/';
+  }
+  // The Aurora Home tiles (Overdue, to do, lists, Friends) tag their links `?from=home`, so back returns to Home
+  // instead of the screen's usual Tools tab — only for the screens those tiles open.
+  if (['/todo', '/shopping-lists', '/friends', '/buckets'].includes(pathname) && new URLSearchParams(search || '').get('from') === 'home') {
     return '/';
   }
   // Same idea, for GoalsHub's own internal tabs (Reports/Goals/Accounts/Allocation) — those are

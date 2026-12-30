@@ -6262,6 +6262,328 @@ async function startServer() {
     return res.status(204).end();
   });
 
+  // ---- Premium-feature usage: which of the possible paid features people actually use -------------------------------------------------
+  // One document per Indian day in featureUsageDaily/{yyyy-mm-dd}: events.{name} = how many times, byUser.{name}.{uid} = how many times by whom.
+  // The per-person split is what lets the admin screen say "how many people would hit a free limit of N a month", which is the number a
+  // free allowance should be set from. Voice is counted here on the server (it is the paid Gemini call, and the account is known anyway);
+  // screen views come from /api/usage and only from phones where analytics is allowed (same switch as the sign-in funnel).
+  const USAGE_EVENTS = new Set(['trends_view', 'report_view', 'insights_view', 'weekly_summary_view', 'receipt_opened']);
+  const istDay = (ms: number = Date.now()) => new Date(ms + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const recordUsage = (event: string, uid: string) => {
+    if (!adminDb || !uid) return;
+    const day = istDay();
+    adminDb.collection('featureUsageDaily').doc(day).set(
+      { date: day, events: { [event]: admin.firestore.FieldValue.increment(1) }, byUser: { [event]: { [uid]: admin.firestore.FieldValue.increment(1) } } },
+      { merge: true },
+    ).catch((err) => console.error('usage record failed:', err?.message || err));
+  };
+  const usageHits = new Map<string, { n: number; resetAt: number }>();
+  app.post('/api/usage', async (req, res) => {
+    const event = String(req.body?.event || '');
+    if (!USAGE_EVENTS.has(event) || !adminDb) return res.status(204).end();
+    const decoded = await verifyAuthHeader(req);
+    if (!decoded) return res.status(204).end();
+    const now = Date.now();
+    const hit = usageHits.get(decoded.uid);
+    if (!hit || hit.resetAt < now) usageHits.set(decoded.uid, { n: 1, resetAt: now + 60_000 });
+    else if (++hit.n > 40) return res.status(204).end();
+    recordUsage(event, decoded.uid);
+    return res.status(204).end();
+  });
+
+  // Admin > Analytics > Premium features: receipts, voice, reports and trends, recurring / auto-add, goals / accounts / policies.
+  // Everything is measured the same way (total, today, 7 days vs the 7 before, 30-day and 12-week series) so each can be compared.
+  let premiumUsageCache: { at: number; data: any } | null = null;
+  app.get('/api/admin/analytics/premium-usage', adminCache(5 * 60_000), async (req, res) => {
+    const decoded = await requireAdmin(req, res);
+    if (!decoded || !adminDb) return;
+    const db = adminDb;
+    try {
+      if (!req.query.refresh && premiumUsageCache && Date.now() - premiumUsageCache.at < 5 * 60_000) return res.json(premiumUsageCache.data);
+
+      const DAY = 24 * 60 * 60 * 1000;
+      const now = Date.now();
+      const DAILY_DAYS = 30;
+      const WEEKS = 12;
+      const allDays = Array.from({ length: WEEKS * 7 }, (_, i) => istDay(now - (WEEKS * 7 - 1 - i) * DAY));
+      const last = allDays.length;
+      const since7 = istDay(now - 6 * DAY);
+      const since30 = istDay(now - 29 * DAY);
+
+      type Ev = { date: string; uid?: string; value?: number };
+      const dateOf = (v: unknown): string | null => {
+        if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}/.test(v)) return null;
+        if (v.length > 10) { const t = Date.parse(v); if (!isNaN(t)) return istDay(t); }
+        return v.slice(0, 10);
+      };
+      const evsOf = (docs: FirebaseFirestore.QueryDocumentSnapshot[], dateField: string, userField: string): Ev[] => {
+        const out: Ev[] = [];
+        docs.forEach((d) => {
+          const x = d.data();
+          const date = dateOf(x[dateField]);
+          if (date) out.push({ date, uid: typeof x[userField] === 'string' ? x[userField] : undefined, value: 1 });
+        });
+        return out;
+      };
+      const metric = (events: Ev[], total: number, uniqueUsers: number | null = null) => {
+        const perDay = new Map<string, number>();
+        for (const e of events) perDay.set(e.date, (perDay.get(e.date) || 0) + (e.value ?? 1));
+        const val = (d: string) => perDay.get(d) || 0;
+        const sum = (ds: string[]) => ds.reduce((acc, d) => acc + val(d), 0);
+        return {
+          total, uniqueUsers,
+          today: val(allDays[last - 1]), yesterday: val(allDays[last - 2]),
+          last7: sum(allDays.slice(last - 7)), prev7: sum(allDays.slice(last - 14, last - 7)),
+          daily: allDays.slice(-DAILY_DAYS).map((d) => ({ date: d, value: val(d) })),
+          weekly: Array.from({ length: WEEKS }, (_, w) => {
+            const slice = allDays.slice(last - (WEEKS - w) * 7, last - (WEEKS - w - 1) * 7);
+            return { label: slice[0].slice(5), value: sum(slice) };
+          }),
+        };
+      };
+      const distinctUsers = (events: Ev[], since = '') => new Set(events.filter((e) => e.uid && e.date >= since).map((e) => e.uid)).size;
+      // How many people did it once, a few times, many times: what decides where a free limit would bite.
+      const perUser = (events: Ev[], since: string) => {
+        const m = new Map<string, number>();
+        events.forEach((e) => { if (e.uid && e.date >= since) m.set(e.uid, (m.get(e.uid) || 0) + (e.value ?? 1)); });
+        return m;
+      };
+      const bucketize = (m: Map<string, number>, edges: [string, number, number][]) =>
+        edges.map(([label, lo, hi]) => ({ label, value: Array.from(m.values()).filter((n) => n >= lo && n <= hi).length }));
+      const USE_EDGES: [string, number, number][] = [['1 time', 1, 1], ['2-4 times', 2, 4], ['5-9 times', 5, 9], ['10+ times', 10, Infinity]];
+      const OWN_EDGES: [string, number, number][] = [['1', 1, 1], ['2', 2, 2], ['3-4', 3, 4], ['5 or more', 5, Infinity]];
+
+      const [usageSnap, opsSnap, receiptSnap, recSnap, pendSnap, goalSnap, acctSnap, polSnap] = await Promise.all([
+        db.collection('featureUsageDaily').orderBy('date', 'desc').limit(90).get(),
+        db.collection('opsDaily').orderBy('date', 'desc').limit(90).get(),
+        db.collection('receiptTxns').select('uid', 'at').get(),
+        db.collection('recurringExpenses').select('userId', 'createdAt', 'active', 'autoAdd', 'lastAutoAddedAt').get(),
+        db.collection('pendingRecurringExpenses').select('userId', 'createdAt', 'status').get(),
+        db.collection('goals').select('userId', 'createdAt', 'status').get(),
+        db.collection('financialAccounts').select('userId', 'createdAt', 'archived').get(),
+        db.collection('policies').select('userId', 'createdAt').get(),
+      ]);
+
+      // featureUsageDaily -> one list of (day, person, times) per event
+      const usageEvents = new Map<string, Ev[]>();
+      let trackingSince: string | null = null;
+      usageSnap.docs.forEach((d) => {
+        const x = d.data();
+        const date = String(x.date || d.id);
+        if (!trackingSince || date < trackingSince) trackingSince = date;
+        Object.entries((x.byUser || {}) as Record<string, Record<string, number>>).forEach(([event, users]) => {
+          const list = usageEvents.get(event) || [];
+          Object.entries(users || {}).forEach(([uid, n]) => list.push({ date, uid, value: Number(n) || 0 }));
+          usageEvents.set(event, list);
+        });
+      });
+      const counted = (name: string) => {
+        const evs = usageEvents.get(name) || [];
+        const total = evs.reduce((a, e) => a + (e.value || 0), 0);
+        return {
+          ...metric(evs, total, distinctUsers(evs)),
+          users7: distinctUsers(evs, since7),
+          users30: distinctUsers(evs, since30),
+          buckets: bucketize(perUser(evs, since30), USE_EDGES),
+        };
+      };
+
+      // 1. Receipts: one marker is written each time an expense is added from a shared payment receipt
+      const receiptEvs = evsOf(receiptSnap.docs, 'at', 'uid');
+      const receipts = {
+        added: { ...metric(receiptEvs, receiptSnap.size, distinctUsers(receiptEvs)), users7: distinctUsers(receiptEvs, since7), users30: distinctUsers(receiptEvs, since30), buckets: bucketize(perUser(receiptEvs, since30), USE_EDGES) },
+        opened: counted('receipt_opened'),
+      };
+
+      // 2. Voice: daily totals are in opsDaily (back to when they began); who made the calls is only known since the per-person count began
+      const opsRows = opsSnap.docs.map((d) => d.data() as any);
+      const opsEvs = (key: string): Ev[] => opsRows.map((r) => ({ date: String(r.date), value: Number(r.ops?.[key]) || 0 }));
+      const opsTotal = (key: string) => opsRows.reduce((a, r) => a + (Number(r.ops?.[key]) || 0), 0);
+      const perMonth = new Map<string, number>();
+      opsRows.forEach((r) => { const v = Number(r.ops?.voiceCalls) || 0; if (v) perMonth.set(String(r.date).slice(0, 7), (perMonth.get(String(r.date).slice(0, 7)) || 0) + v); });
+      const voice = {
+        calls: metric(opsEvs('voiceCalls'), opsTotal('voiceCalls')),
+        understood: opsTotal('voiceUnderstood'),
+        errors: opsTotal('voiceErrors'),
+        byMonth: Array.from(perMonth.entries()).sort((a, b) => a[0].localeCompare(b[0])).map(([label, value]) => ({ label, value })),
+        people: counted('voice_call'),
+      };
+
+      // 3. Reports & trends: screen views
+      const views = {
+        trends: counted('trends_view'),
+        report: counted('report_view'),
+        insights: counted('insights_view'),
+        weeklySummary: counted('weekly_summary_view'),
+      };
+
+      // 4. Recurring and auto-added expenses
+      const ruleDocs = recSnap.docs;
+      const ruleEvs = evsOf(ruleDocs, 'createdAt', 'userId');
+      const statusCount: Record<string, number> = {};
+      pendSnap.docs.forEach((d) => { const st = String(d.data().status || 'unknown'); statusCount[st] = (statusCount[st] || 0) + 1; });
+      const pendEvs = evsOf(pendSnap.docs, 'createdAt', 'userId');
+      const recurring = {
+        rules: { ...metric(ruleEvs, ruleDocs.length, distinctUsers(ruleEvs)), buckets: bucketize(perUser(ruleEvs, '0000'), OWN_EDGES) },
+        active: ruleDocs.filter((d) => d.data().active === true).length,
+        autoAddOn: ruleDocs.filter((d) => d.data().autoAdd === true).length,
+        peopleWithAuto: new Set(ruleDocs.filter((d) => d.data().autoAdd === true).map((d) => d.data().userId)).size,
+        autoRan30: ruleDocs.filter((d) => { const t = dateOf(d.data().lastAutoAddedAt); return !!t && t >= since30; }).length,
+        confirmations: { ...metric(pendEvs, pendSnap.size, distinctUsers(pendEvs, since30)), byStatus: Object.entries(statusCount).map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value) },
+      };
+
+      // 5. Goals, accounts and insurance policies: how many each person has (where a free limit would bite)
+      const owned = (docs: FirebaseFirestore.QueryDocumentSnapshot[]) => {
+        const evs = evsOf(docs, 'createdAt', 'userId');
+        const per = perUser(evs, '0000');
+        return { ...metric(evs, docs.length, per.size), buckets: bucketize(per, OWN_EDGES), peopleWith2Plus: Array.from(per.values()).filter((n) => n >= 2).length };
+      };
+      const goalsAccounts = {
+        goals: { ...owned(goalSnap.docs), completed: goalSnap.docs.filter((d) => d.data().status === 'completed').length },
+        accounts: { ...owned(acctSnap.docs), archived: acctSnap.docs.filter((d) => d.data().archived === true).length },
+        policies: owned(polSnap.docs),
+      };
+
+      // One row per feature for the summary table: how many people, and how often. "Uses" are opens or entries for the first group of
+      // features and items created for the second (rules, goals, accounts, policies); `kind` says which.
+      const registered = (await db.collection('users').count().get()).data().count;
+      const sumOf = (list: Ev[]) => list.reduce((a, e) => a + (e.value ?? 1), 0);
+      const rowOf = (group: string, label: string, kind: 'used' | 'created', evs: Ev[], extra: Record<string, any> = {}) => {
+        const per30 = perUser(evs, since30);
+        const uses30 = sumOf(evs.filter((e) => e.date >= since30));
+        return {
+          group, label, kind,
+          peopleEver: distinctUsers(evs), people30: per30.size, people7: distinctUsers(evs, since7),
+          uses30, uses7: sumOf(evs.filter((e) => e.date >= since7)),
+          avg30: per30.size ? Math.round((uses30 / per30.size) * 10) / 10 : 0,
+          heavy30: Array.from(per30.values()).filter((n) => n >= 5).length,
+          ...extra,
+        };
+      };
+      const voiceEvs = usageEvents.get('voice_call') || [];
+      const sum30 = (m: { daily: { value: number }[] }) => m.daily.reduce((a, d) => a + d.value, 0);
+      const summary = [
+        rowOf('Receipt scanning', 'Expense added from a receipt', 'created', receiptEvs),
+        rowOf('Receipt scanning', 'Receipt opened', 'used', usageEvents.get('receipt_opened') || [], { tracked: true }),
+        // The count of voice entries is complete (opsDaily); who made them is only known since per-person counting began.
+        rowOf('Voice add-expense', 'Voice entry', 'used', voiceEvs, { tracked: true, uses30: sum30(voice.calls), uses7: voice.calls.last7, usesComplete: true }),
+        rowOf('Reports and trends', 'Trends opened', 'used', usageEvents.get('trends_view') || [], { tracked: true }),
+        rowOf('Reports and trends', 'Report opened', 'used', usageEvents.get('report_view') || [], { tracked: true }),
+        rowOf('Reports and trends', 'Insights opened', 'used', usageEvents.get('insights_view') || [], { tracked: true }),
+        rowOf('Reports and trends', 'Weekly summary opened', 'used', usageEvents.get('weekly_summary_view') || [], { tracked: true }),
+        rowOf('Recurring and auto-add', 'Recurring rule created', 'created', ruleEvs),
+        rowOf('Recurring and auto-add', 'Rule set to add by itself', 'created', evsOf(ruleDocs.filter((d) => d.data().autoAdd === true), 'createdAt', 'userId')),
+        rowOf('Recurring and auto-add', 'Confirmation asked', 'created', pendEvs),
+        rowOf('Goals, accounts, policies', 'Goal created', 'created', evsOf(goalSnap.docs, 'createdAt', 'userId')),
+        rowOf('Goals, accounts, policies', 'Account created', 'created', evsOf(acctSnap.docs, 'createdAt', 'userId')),
+        rowOf('Goals, accounts, policies', 'Policy created', 'created', evsOf(polSnap.docs, 'createdAt', 'userId')),
+      ];
+
+      const data = { generatedAt: new Date().toISOString(), trackingSince, registered, summary, receipts, voice, views, recurring, goalsAccounts };
+      premiumUsageCache = { at: Date.now(), data };
+      return res.json(data);
+    } catch (error) {
+      console.error('admin/analytics/premium-usage error:', error);
+      return res.status(500).json({ error: 'Unable to load premium feature usage.' });
+    }
+  });
+
+  // Admin > Analytics > Premium features > "Who could subscribe": every registered person placed in one of four groups by how much they use
+  // the app and the features that could become paid. It reads every user and the last 30 days of expenses (about 20,000 reads), so it is
+  // its own request, cached for 30 minutes, and only refreshed when the admin asks.
+  let premiumPotentialCache: { at: number; data: any } | null = null;
+  app.get('/api/admin/analytics/premium-potential', adminCache(30 * 60_000), async (req, res) => {
+    const decoded = await requireAdmin(req, res);
+    if (!decoded || !adminDb) return;
+    const db = adminDb;
+    try {
+      if (!req.query.refresh && premiumPotentialCache && Date.now() - premiumPotentialCache.at < 30 * 60_000) return res.json(premiumPotentialCache.data);
+      const DAY = 24 * 60 * 60 * 1000;
+      const now = Date.now();
+      const since30Iso = new Date(now - 30 * DAY).toISOString();
+      const ms = (v: any): number => {
+        if (!v) return 0;
+        if (typeof v === 'string') return Date.parse(v) || 0;
+        if (typeof v.toMillis === 'function') return v.toMillis();
+        return 0;
+      };
+      const [usersSnap, expSnap, recSnap, goalSnap, acctSnap, polSnap, rcptSnap] = await Promise.all([
+        db.collection('users').select('lastActiveAt', 'appForegroundAt', 'approxCountry', 'country', 'platform').get(),
+        db.collection('expenses').where('createdAt', '>=', since30Iso).select('addedBy').get(),
+        db.collection('recurringExpenses').select('userId', 'autoAdd').get(),
+        db.collection('goals').select('userId').get(),
+        db.collection('financialAccounts').select('userId').get(),
+        db.collection('policies').select('userId').get(),
+        db.collection('receiptTxns').select('uid').get(),
+      ]);
+      const countBy = (docs: FirebaseFirestore.QueryDocumentSnapshot[], field: string, keep?: (x: any) => boolean) => {
+        const m = new Map<string, number>();
+        docs.forEach((d) => { const x = d.data(); const u = x[field]; if (u && (!keep || keep(x))) m.set(u, (m.get(u) || 0) + 1); });
+        return m;
+      };
+      const expBy = countBy(expSnap.docs, 'addedBy');
+      const recBy = countBy(recSnap.docs, 'userId');
+      const autoBy = countBy(recSnap.docs, 'userId', (x) => x.autoAdd === true);
+      const goalBy = countBy(goalSnap.docs, 'userId');
+      const acctBy = countBy(acctSnap.docs, 'userId');
+      const polBy = countBy(polSnap.docs, 'userId');
+      const rcptBy = countBy(rcptSnap.docs, 'uid');
+
+      let a7 = 0, a30 = 0, a90 = 0, never = 0, india = 0;
+      const platforms = new Map<string, number>();
+      const tiers = { strong: 0, warm: 0, casual: 0, dormant: 0 };
+      let logged1 = 0, logged3 = 0, logged10 = 0, logged30 = 0, anySignal = 0, twoSignals = 0;
+      usersSnap.docs.forEach((d) => {
+        const x = d.data();
+        const last = Math.max(ms(x.lastActiveAt), ms(x.appForegroundAt));
+        const age = last ? (now - last) / DAY : Infinity;
+        if (!last) never++;
+        if (age <= 7) a7++;
+        if (age <= 30) a30++;
+        if (age <= 90) a90++;
+        if ((x.approxCountry || x.country) === 'India') india++;
+        const plat = String(x.platform || 'unknown');
+        platforms.set(plat, (platforms.get(plat) || 0) + 1);
+        const id = d.id;
+        // signals of using something that could be paid: receipts, recurring rules, auto-add, policies, two or more goals / accounts
+        const signals = (rcptBy.has(id) ? 1 : 0) + (recBy.has(id) ? 1 : 0) + (autoBy.has(id) ? 1 : 0) + (polBy.has(id) ? 1 : 0)
+          + (((goalBy.get(id) || 0) + (acctBy.get(id) || 0)) >= 2 ? 1 : 0);
+        const exps = expBy.get(id) || 0;
+        if (age > 30) { tiers.dormant++; return; }
+        if (exps >= 1) logged1++;
+        if (exps >= 3) logged3++;
+        if (exps >= 10) logged10++;
+        if (exps >= 30) logged30++;
+        if (signals >= 1) anySignal++;
+        if (signals >= 2) twoSignals++;
+        if ((exps >= 10 && signals >= 1) || signals >= 2) tiers.strong++;
+        else if (exps >= 10 || signals >= 1) tiers.warm++;
+        else tiers.casual++;
+      });
+
+      const data = {
+        generatedAt: new Date().toISOString(),
+        registered: usersSnap.size,
+        active: { d7: a7, d30: a30, d90: a90, never },
+        india,
+        platforms: Array.from(platforms.entries()).map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value),
+        activeLogging: { atLeast1: logged1, atLeast3: logged3, atLeast10: logged10, atLeast30: logged30 },
+        activeWithSignal: { any: anySignal, twoOrMore: twoSignals },
+        tiers: [
+          { key: 'strong', label: 'Strong', rule: 'Active in 30 days, 10+ expenses a month plus a paid-style feature, or two such features', people: tiers.strong },
+          { key: 'warm', label: 'Warm', rule: 'Active in 30 days, and either 10+ expenses a month or one paid-style feature', people: tiers.warm },
+          { key: 'casual', label: 'Casual', rule: 'Active in 30 days, lighter use than that', people: tiers.casual },
+          { key: 'dormant', label: 'Dormant', rule: 'Not opened in the last 30 days', people: tiers.dormant },
+        ],
+      };
+      premiumPotentialCache = { at: Date.now(), data };
+      return res.json(data);
+    } catch (error) {
+      console.error('admin/analytics/premium-potential error:', error);
+      return res.status(500).json({ error: 'Unable to load the subscriber potential.' });
+    }
+  });
+
   // ---- Talk to add an expense: a short voice clip -> the expense it describes -------------------------------------------------------
   // The phone's built-in speech box is the weak link (accents, Hindi-mixed phrases, numbers), so the app records a short clip and this
   // asks Google's Gemini model (through Vertex AI, using this service's own Google identity — no API key to keep) to listen and read out
@@ -6393,6 +6715,7 @@ async function startServer() {
       let parsed: any = {};
       try { parsed = JSON.parse(response.text || '{}'); } catch { parsed = {}; }
       opsBuf.voiceCalls += 1;
+      recordUsage('voice_call', decoded.uid);
       const intent: 'expense' | 'todo' | 'alarm' = intents && (parsed.intent === 'todo' || parsed.intent === 'alarm') ? parsed.intent : 'expense';
       const taskTime = /^([01]\d|2[0-3]):[0-5]\d$/.test(String(parsed.time || '')) ? String(parsed.time) : null;
       const taskText = String(parsed.task || '').slice(0, 120);
@@ -6422,6 +6745,7 @@ async function startServer() {
     } catch (error: any) {
       opsBuf.voiceCalls += 1;
       opsBuf.voiceErrors += 1;
+      recordUsage('voice_call', decoded.uid);
       console.error('voice-expense error:', error?.message || error);
       return res.status(502).json({ error: 'Could not understand that right now. Please try again.' });
     }

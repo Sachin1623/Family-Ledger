@@ -4,6 +4,9 @@ import { useAuth } from '../context/AuthContext';
 import { db } from '../lib/firebase';
 import PeopleStrip from '../components/PeopleStrip';
 import TodayTile from '../components/TodayTile';
+import AuroraGreeting from '../components/AuroraGreeting';
+import AuroraBento from '../components/AuroraBento';
+import { reportRingGroup } from '../lib/homeStats';
 import WelcomeChecklist, { useIsNewUser, isWelcomeHidden } from '../components/WelcomeChecklist';
 import { startTour } from '../lib/tourRef';
 import { collection, query, where, doc, updateDoc } from 'firebase/firestore';
@@ -394,7 +397,9 @@ export default function Dashboard() {
   }, []);
 
   return (
-    <div className="p-4 md:p-8 max-w-4xl mx-auto space-y-6 pb-44 md:pb-44">
+    <div className="fl-aurora-home p-4 md:p-8 max-w-4xl mx-auto space-y-6 pb-44 md:pb-44">
+      <AuroraGreeting />
+      <AuroraBento />
       <StreaksPanel />
       {welcomeShowing && !membershipsLoading && groupsMetaReady && (
         <WelcomeChecklist
@@ -952,6 +957,18 @@ function GroupCard({ groupId, index, isFirst, tileState, onToggleCollapse, highl
       .filter((e: any) => typeof e.date === 'string' && e.date.startsWith(monthKey) && e.type !== 'income')
       .reduce((sum: number, e: any) => sum + (e.amount || 0), 0);
   }, [expenses, monthKey]);
+  // Spend by category for the month (everything so far for an event) — feeds the category ring on the Aurora Home tile
+  const ringCats = useMemo(() => {
+    const isEvent = group?.groupType === 'event';
+    const out: Record<string, number> = {};
+    for (const e of expenses as any[]) {
+      if (typeof e.date !== 'string' || e.type === 'income') continue;
+      if (!isEvent && !e.date.startsWith(monthKey)) continue;
+      const c = e.category || 'other';
+      out[c] = (out[c] || 0) + (e.amount || 0);
+    }
+    return out;
+  }, [expenses, monthKey, group?.groupType]);
   // What share of this month's real spend (expenses only, never income) is classified essential
   // — shown next to the Essential/Optional filter buttons so the split is visible even before
   // tapping either one.
@@ -1055,6 +1072,26 @@ function GroupCard({ groupId, index, isFirst, tileState, onToggleCollapse, highl
   const budgetView = isEventGroup ? (eventBudgetAmount ? { amount: eventBudgetAmount } : undefined) : budget;
   const budgetSpent = isEventGroup ? allTime.expense : monthExpense;
   const budgetStatus = budgetView ? getBudgetStatus(budgetSpent, budgetView.amount) : null;
+  // the Aurora budget ring shows the first group's month
+  reportRingGroup({
+    id: groupId,
+    name: group?.name || '',
+    order: index,
+    currency: group?.currency || '',
+    isEvent: isEventGroup,
+    monthKey,
+    spent: budgetSpent,
+    budget: budgetView ? budgetView.amount : 0,
+    income: isEventGroup ? allTime.income : monthIncome,
+    incomeEnabled: !!group?.incomeEnabled,
+    cats: ringCats,
+    catBudget: (() => {
+      const out: Record<string, number> = {};
+      const alloc = (!isEventGroup && budget?.categoryAllocations) as Record<string, number> | false | undefined;
+      if (alloc && budget?.amount > 0) for (const [id, p] of Object.entries(alloc)) if (Number(p) > 0) out[id] = Math.round((budget.amount * Number(p)) / 100);
+      return out;
+    })(),
+  });
 
   const stopAnd = (fn: () => void) => (e: React.MouseEvent) => {
     e.preventDefault();

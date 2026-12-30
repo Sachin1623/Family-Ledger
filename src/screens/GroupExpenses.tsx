@@ -9,6 +9,7 @@ import { clsx } from 'clsx';
 import { motion, AnimatePresence } from 'motion/react';
 import { getCurrencySymbol, guessLocationCurrency, EXPENSE_CATEGORIES, INCOME_CATEGORIES, PAYMENT_METHODS, getCategoryClassification, CategoryClassification, getGroupCategories, getCategoryNameOverride, getCategoryIcon } from '../lib/constants';
 import { updateGlobalStats } from '../services/statsService';
+import { adjustBucketEntry, reverseBucketEntry } from '../lib/expenseBuckets';
 import Comments from '../components/Comments';
 import { notifyGroupActivity } from '../lib/notifyGroupActivity';
 import { parseLocalDate, currentLocalMonthKey } from '../lib/dateUtils';
@@ -211,6 +212,7 @@ export default function GroupExpenses({ embedded }: { embedded?: { expenseId: st
     // its place in time.
     return exps.sort((a, b) =>
       String(b.date || '').localeCompare(String(a.date || ''))
+      || String(b.time || '').localeCompare(String(a.time || ''))
       || new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
   }, [expensesValue, groupId, allGroups]);
 
@@ -712,6 +714,12 @@ export default function GroupExpenses({ embedded }: { embedded?: { expenseId: st
         }
       });
 
+      // If this expense was paid from one of the person's expense buckets, move that bucket's balance by the change and refresh its log row.
+      void adjustBucketEntry(originalExpense, {
+        amount: finalAmount, type: editingExpense.type || 'expense', description: editingExpense.description, category: editingExpense.category,
+        date: editingExpense.date, groupId: editingExpense.groupId, groupName: allGroups.find((g: any) => g.id === editingExpense.groupId)?.name,
+      });
+
       // Update global amount diff — income entries never counted toward this stat (see
       // AddExpense.tsx's handleSave), so only the expense-attributable portion of the change
       // (which can shrink to/from zero if the type itself changed) is applied here.
@@ -820,6 +828,9 @@ export default function GroupExpenses({ embedded }: { embedded?: { expenseId: st
           createdAt: new Date().toISOString()
         });
       });
+
+      // give the money back to the expense bucket it was paid from, if any
+      await reverseBucketEntry(editingExpense);
 
       // Update global stats for deletion — income was never counted in, so it's never
       // subtracted out either.

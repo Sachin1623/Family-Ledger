@@ -113,3 +113,230 @@ html[data-fl-cards] nav[class*="bg-white/"] {
 html[data-fl-cards="glass"] #route-scroll .bg-white:is(.rounded-xl, .rounded-2xl, .rounded-3xl):not(input):not(textarea):not(select):not(img):not([data-keep-white]):not([data-keep-white] *):not(.fixed *) {
   background-color: var(--fl-card-glass);
 }
+
+/* =====================================================================================================================
+   Aurora look (Profile > App Settings > Look, or ?look=aurora). Everything is scoped under html[data-fl-look="aurora"], so the
+   Classic look is untouched. Phase 1: the Home screen (.fl-aurora-home), the header on Home, the floating bottom bar (.fl-nav)
+   and the Add button (.fl-fab). Other screens keep their white cards, under the same floating bar.
+   ===================================================================================================================== */
+.fl-au-text { color: #EEF2FF; }
+.fl-au-mut { color: #98A2C3; }
+.fl-au-grad { background: linear-gradient(90deg, #5EEAD4, #FFB38A); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+/* the aurora itself: three soft glows on a deep navy, painted on the app frame so it stays put while Home scrolls */
+html[data-fl-look="aurora"] .fl-app-bg:has(.fl-aurora-home) {
+  background-color: #090E1F;
+  background-image:
+    radial-gradient(340px 340px at -12% -2%, rgba(20, 184, 166, 0.5), transparent 70%),
+    radial-gradient(320px 320px at 112% 24%, rgba(109, 93, 252, 0.45), transparent 70%),
+    radial-gradient(300px 300px at 12% 78%, rgba(255, 138, 92, 0.16), transparent 70%);
+  background-repeat: no-repeat;
+  background-size: auto;
+}
+html[data-fl-look="aurora"] .fl-app-bg:has(.fl-aurora-home) #route-scroll { background: transparent; }
+
+/* header on Home: see-through glass, light icons, white wordmark */
+html[data-fl-look="aurora"] header.fl-aurora-header {
+  background-color: rgba(9, 14, 31, 0.6);
+  border-color: rgba(255, 255, 255, 0.08);
+}
+html[data-fl-look="aurora"] header.fl-aurora-header img[alt="FamilyLedger"] { filter: brightness(0) invert(1); }
+html[data-fl-look="aurora"] header.fl-aurora-header .text-text-muted,
+html[data-fl-look="aurora"] header.fl-aurora-header .text-primary { color: #C9D1F0; }
+html[data-fl-look="aurora"] header.fl-aurora-header button:hover { background-color: rgba(255, 255, 255, 0.1); }
+
+/* Home content: white cards become frosted glass, dark text becomes light, buttons get the aqua gradient */
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) { color: #EEF2FF; }
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) .text-primary,
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) .text-on-surface,
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) .text-black { color: #EEF2FF; }
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) .text-text-muted,
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) .text-gray-500,
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) .text-gray-600 { color: #98A2C3; }
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) .border-border-subtle,
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) [class*="border-border-subtle/"] { border-color: rgba(255, 255, 255, 0.13); }
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) [class*="divide-border-subtle"] > * { border-color: rgba(255, 255, 255, 0.1); }
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) .bg-white:not(input):not(textarea):not(select):not(img):not([data-keep-white]) {
+  background-color: rgba(255, 255, 255, 0.07);
+}
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) .bg-white:is(.rounded-xl, .rounded-2xl, .rounded-3xl):not(input):not(textarea):not(select):not(img):not([data-keep-white]) {
+  background-color: rgba(255, 255, 255, 0.07);
+  border-color: rgba(255, 255, 255, 0.13);
+  box-shadow: none;
+}
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) .bg-surface,
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) .bg-surface-container,
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) [class~="bg-surface/50"],
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) [class~="bg-surface-container/20"],
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) [class~="bg-surface-container/40"] { background-color: rgba(255, 255, 255, 0.06); }
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) [class~="bg-primary/5"],
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) [class~="bg-primary/10"] { background-color: rgba(94, 234, 212, 0.12); }
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) [class~="border-primary/20"] { border-color: rgba(94, 234, 212, 0.3); }
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) .bg-primary {
+  background-color: #38bdf8;
+  background-image: linear-gradient(135deg, #5EEAD4, #38bdf8);
+  color: #05202a;
+  box-shadow: 0 8px 22px rgba(94, 234, 212, 0.28);
+}
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) .bg-primary .text-white,
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) .bg-primary.text-white { color: #05202a; }
+/* the teal text and soft mint chips used on Home read poorly on dark: lift them */
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) [class*="text-[#0b6b5a]"] { color: #5EEAD4; }
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) [class*="bg-[#effcf8]"] { background-color: rgba(94, 234, 212, 0.15); }
+/* status colours: lift red and green so they read on dark */
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) .text-error { color: #ff8fa3; }
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) .text-success { color: #6ee7b7; }
+/* pastel status chips become tinted glass */
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) :is(.bg-rose-50, .bg-rose-100, .bg-red-50, .bg-red-100) { background-color: rgba(251, 113, 133, 0.16); }
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) :is(.text-rose-600, .text-rose-700, .text-red-600, .text-red-700) { color: #fda4af; }
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) :is(.bg-amber-50, .bg-amber-100, .bg-yellow-50, .bg-yellow-100) { background-color: rgba(251, 191, 36, 0.16); }
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) :is(.text-amber-700, .text-amber-800, .text-yellow-700) { color: #fcd34d; }
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) :is(.bg-emerald-50, .bg-emerald-100, .bg-green-50, .bg-green-100) { background-color: rgba(52, 211, 153, 0.16); }
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) :is(.text-emerald-700, .text-green-700) { color: #6ee7b7; }
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) :is(.bg-blue-50, .bg-blue-100, .bg-sky-50, .bg-sky-100) { background-color: rgba(96, 165, 250, 0.16); }
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) :is(.text-blue-700, .text-sky-700) { color: #93c5fd; }
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) :is(.bg-purple-50, .bg-purple-100, .bg-violet-50, .bg-violet-100) { background-color: rgba(167, 139, 250, 0.18); }
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add) :is(.text-purple-700, .text-violet-700) { color: #c4b5fd; }
+
+/* bottom bar: a floating dark glass pill on every screen */
+html[data-fl-look="aurora"] nav.fl-nav {
+  left: 12px;
+  right: 12px;
+  bottom: calc(8px + env(safe-area-inset-bottom));
+  padding-bottom: 0;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 26px;
+  background-color: rgba(14, 20, 44, 0.92);
+  box-shadow: 0 12px 32px rgba(5, 8, 24, 0.45);
+}
+html[data-fl-look="aurora"] nav.fl-nav .text-primary { color: #ffffff; }
+html[data-fl-look="aurora"] nav.fl-nav .text-text-muted { color: #98A2C3; }
+html[data-fl-look="aurora"] nav.fl-nav [class~="bg-primary/10"] { background-color: rgba(94, 234, 212, 0.2); }
+
+/* Add button: warm gradient; same position as in the Classic look */
+html[data-fl-look="aurora"] .fl-fab {
+  background-color: #ff9a98;
+  background-image: linear-gradient(135deg, #FFB38A, #ff7aa8);
+  color: #2a1030;
+  box-shadow: 0 10px 26px rgba(255, 122, 168, 0.45);
+}
+
+/* ---- Aurora Home tiles (the bento) ---- */
+html[data-fl-look="aurora"] .fl-au-hide { display: none; }
+.fl-bento { display: grid; grid-template-columns: 1.15fr 1fr; gap: 10px; }
+.fl-tile {
+  position: relative; display: flex; flex-direction: column; text-align: left; color: #EEF2FF;
+  background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.13); border-radius: 22px; padding: 12px 14px;
+  transition: transform 0.12s ease;
+}
+.fl-ring-k { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.fl-ring-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fl-tile-buckets { grid-column: span 2; cursor: pointer; gap: 2px; }
+.fl-bk-go { font-size: 11px; font-weight: 800; color: #5EEAD4; flex: none; }
+.fl-bk-main { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-top: 4px; }
+.fl-bk-main i { display: block; font-style: normal; font-size: 10px; font-weight: 800; letter-spacing: .5px; color: #98A2C3; text-transform: uppercase; }
+.fl-bk-main b { font-family: 'Sora', 'Work Sans', system-ui, sans-serif; font-weight: 800; font-size: 26px; line-height: 1.15; }
+.fl-bk-main .fl-bk-card { text-align: right; }
+.fl-bk-main .fl-bk-card b { font-size: 17px; color: #FFB38A; }
+.fl-bk-chips { display: flex; gap: 6px; overflow-x: auto; margin: 8px -14px 0; padding: 0 14px 2px; scrollbar-width: none; }
+.fl-bk-chips::-webkit-scrollbar { display: none; }
+.fl-bk-chip { flex: none; font-size: 11px; font-weight: 700; padding: 5px 9px; border-radius: 99px; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.1); white-space: nowrap; }
+.fl-bk-chip em { font-style: normal; font-weight: 800; color: #5EEAD4; margin-left: 3px; }
+.fl-bk-empty { font-size: 12px; font-weight: 700; color: #98A2C3; padding: 8px 0 2px; }
+.fl-ring-gear { flex: none; width: 26px; height: 26px; margin: -4px -6px -4px 0; display: flex; align-items: center; justify-content: center; border-radius: 9px; background: rgba(255,255,255,.1); color: #EEF2FF; }
+.fl-ring-gear .material-symbols-outlined { font-size: 16px; }
+button.fl-tile:active, .fl-pill:active, .fl-streak:active { transform: scale(0.98); }
+.fl-tile-k { font-size: 11px; font-weight: 700; letter-spacing: 0.6px; color: #98A2C3; }
+.fl-tile-v { font-family: 'Sora', 'Work Sans', system-ui, sans-serif; font-weight: 800; font-size: 26px; line-height: 1.15; margin-top: 4px; display: flex; align-items: baseline; gap: 6px; }
+.fl-tile-v i { font-style: normal; font-family: 'Work Sans', system-ui, sans-serif; font-size: 11px; font-weight: 700; color: #98A2C3; }
+.fl-tile-ring { grid-column: span 2; flex-direction: row; gap: 0; padding: 12px 0 10px; }
+.fl-ring-half { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; padding: 0 14px; cursor: pointer; text-align: left; }
+.fl-ring-half-r { cursor: default; border-left: 1px solid rgba(255,255,255,.1); }
+.fl-ring-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.fl-ring-chip { font-size: 10px; font-weight: 800; padding: 3px 7px; border-radius: 99px; color: #98A2C3; background: rgba(255,255,255,.07); border: 1px solid transparent; }
+.fl-ring-chip.on { color: #EEF2FF; border-color: var(--c); background: rgba(255,255,255,.12); }
+.fl-ring { position: relative; width: 128px; height: 128px; margin: 8px auto 6px; flex: none; }
+.fl-ring svg { transform: rotate(-90deg); display: block; }
+.fl-ring-mid { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.fl-ring-mid b { font-family: 'Sora', 'Work Sans', system-ui, sans-serif; font-size: 25px; font-weight: 800; line-height: 1.1; }
+.fl-ring-mid i { font-style: normal; font-size: 10px; font-weight: 700; color: #98A2C3; }
+.fl-tile-row { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; font-weight: 700; margin-top: 4px; gap: 6px; }
+.fl-tile-row b { font-weight: 800; }
+.fl-tile-mut { color: #98A2C3; font-weight: 600; margin-top: 2px; }
+.fl-tile-wide { grid-column: span 2; flex-direction: row; align-items: center; gap: 10px; padding: 10px 12px; }
+.fl-streak { display: flex; align-items: center; gap: 11px; flex: 1; min-width: 0; text-align: left; color: inherit; }
+.fl-flame { width: 30px; height: 34px; display: flex; align-items: center; justify-content: center; flex: none; font-size: 24px; overflow: visible; }
+.fl-streak-t { display: flex; flex-direction: column; min-width: 0; }
+.fl-streak-t b { font-family: 'Sora', 'Work Sans', system-ui, sans-serif; font-weight: 800; font-size: 16px; line-height: 1.1; white-space: nowrap; }
+.fl-streak-t i { font-style: normal; font-size: 11px; font-weight: 600; color: #98A2C3; margin-top: 2px; }
+.fl-pills { display: flex; gap: 7px; flex: none; }
+.fl-pill { min-width: 52px; text-align: center; border-radius: 14px; padding: 7px 6px; font-size: 11px; font-weight: 700; background: rgba(255, 255, 255, 0.07); color: #EEF2FF; }
+.fl-pill b { display: block; font-family: 'Sora', 'Work Sans', system-ui, sans-serif; font-size: 18px; font-weight: 800; line-height: 1.15; }
+.fl-pill-b b { color: #5EEAD4; }
+.fl-pill-c b { color: #c4b8ff; }
+
+
+/* ---- Add expense / income (Aurora): same glass overrides as Home (shared above), plus its own surface, form fields, category tiles and Save ---- */
+html[data-fl-look="aurora"] .fl-aurora-add {
+  color: #EEF2FF; color-scheme: dark;
+  background:
+    radial-gradient(420px 320px at 0% 0%, rgba(255, 138, 101, 0.30), transparent 70%),
+    radial-gradient(420px 360px at 100% 100%, rgba(99, 102, 241, 0.32), transparent 65%), #090E1F;
+}
+html[data-fl-look="aurora"] .fl-aurora-add[data-entry="income"] {
+  background:
+    radial-gradient(420px 320px at 0% 0%, rgba(20, 184, 166, 0.40), transparent 70%),
+    radial-gradient(420px 360px at 100% 100%, rgba(56, 189, 248, 0.26), transparent 65%), #090E1F;
+}
+html[data-fl-look="aurora"] .fl-aurora-add header { background: transparent; border-color: rgba(255, 255, 255, 0.1); }
+html[data-fl-look="aurora"] .fl-aurora-add :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]) {
+  background-color: rgba(255, 255, 255, 0.08); color: #EEF2FF; border-color: rgba(255, 255, 255, 0.16);
+}
+html[data-fl-look="aurora"] .fl-aurora-add :is(input, textarea)::placeholder { color: #98A2C3; opacity: 0.7; }
+html[data-fl-look="aurora"] .fl-aurora-add select option { background: #121a33; color: #EEF2FF; }
+html[data-fl-look="aurora"] .fl-aurora-add [data-amount-field] input:not([type="checkbox"]):not([type="radio"]) {
+  background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 18px; outline: none;
+  font: 800 23px/1 'Sora', 'Work Sans', system-ui, sans-serif; flex: 1 1 auto; min-width: 0; width: 100%; height: 44px; padding: 1px 0 0; text-align: center;
+  color: #FFD2BC; -webkit-text-fill-color: #FFD2BC;
+}
+html[data-fl-look="aurora"] .fl-aurora-add[data-entry="income"] [data-amount-field] input:not([type="checkbox"]):not([type="radio"]) { color: #A7F3E6; -webkit-text-fill-color: #A7F3E6; }
+html[data-fl-look="aurora"] .fl-aurora-add [data-amount-field] { flex: 1 1 auto; min-width: 0; }
+html[data-fl-look="aurora"] .fl-aurora-add [data-amount-field] input::placeholder { font-size: 15px; font-weight: 700; }
+html[data-fl-look="aurora"] .fl-aurora-add [data-amount-field] input:focus { border-color: #5EEAD4; box-shadow: 0 0 0 3px rgba(94, 234, 212, 0.18); }
+html[data-fl-look="aurora"] .fl-aurora-add[data-entry="expense"] [data-amount-field] input:focus { border-color: #FFB38A; box-shadow: 0 0 0 3px rgba(255, 179, 138, 0.2); }
+html[data-fl-look="aurora"] .fl-aurora-add [data-amount-field] > span { font: 800 26px 'Sora', 'Work Sans', system-ui, sans-serif; color: #98A2C3; }
+html[data-fl-look="aurora"] .fl-aurora-add [class~="bg-success/10"] { background-color: rgba(94, 234, 212, 0.16); }
+html[data-fl-look="aurora"] .fl-aurora-add [class~="bg-error/10"] { background-color: rgba(255, 143, 163, 0.16); }
+/* Expense / Income switch: peach when expense, aqua when income */
+html[data-fl-look="aurora"] .fl-aurora-add [data-tour="expense-type-toggle"] { padding: 3px; border-radius: 99px; background: rgba(255, 255, 255, 0.08); gap: 0; }
+html[data-fl-look="aurora"] .fl-aurora-add [data-tour="expense-type-toggle"] button { height: 38px; border: 0; border-radius: 99px; background: transparent; color: #98A2C3; box-shadow: none; }
+html[data-fl-look="aurora"] .fl-aurora-add [data-tour="expense-type-toggle"] button.bg-primary { background-image: linear-gradient(135deg, #FFB38A, #ff5d8f); background-color: #ff8fa3; color: #1a0f14; }
+html[data-fl-look="aurora"] .fl-aurora-add [data-tour="expense-type-toggle"] button.bg-success { background-image: linear-gradient(135deg, #5EEAD4, #38bdf8); background-color: #38bdf8; color: #06201c; }
+/* category: 4 tiles across, the chosen one glows */
+html[data-fl-look="aurora"] .fl-aurora-add [data-tour="expense-category"] .grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+html[data-fl-look="aurora"] .fl-aurora-add [data-tour="expense-category"] .grid > button {
+  padding: 5px 1px 4px; border-radius: 14px; gap: 0; background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.1);
+}
+html[data-fl-look="aurora"] .fl-aurora-add [data-tour="expense-category"] .grid > button > span:first-child { zoom: 0.74; padding: 2px; }
+html[data-fl-look="aurora"] .fl-aurora-add [data-tour="expense-category"] .grid > button > span:last-child { font-size: 9px; }
+html[data-fl-look="aurora"] .fl-aurora-add [data-tour="expense-category"] .grid > button span.ring-primary { box-shadow: none; }
+html[data-fl-look="aurora"] .fl-aurora-add [data-entry="expense"] [data-tour="expense-category"] .grid > button:has(.ring-primary),
+html[data-fl-look="aurora"] .fl-aurora-add[data-entry="expense"] [data-tour="expense-category"] .grid > button:has(.ring-primary) {
+  border-color: #FFB38A; background: rgba(255, 179, 138, 0.18); box-shadow: 0 0 18px rgba(255, 138, 101, 0.35);
+}
+html[data-fl-look="aurora"] .fl-aurora-add[data-entry="income"] [data-tour="expense-category"] .grid > button:has(.ring-primary) {
+  border-color: #5EEAD4; background: rgba(94, 234, 212, 0.16); box-shadow: 0 0 18px rgba(20, 184, 166, 0.35);
+}
+/* footer + Save: glass bar, peach Save for an expense (aqua for income comes from .bg-primary above) */
+html[data-fl-look="aurora"] .fl-aurora-add .fl-add-foot { background: rgba(9, 14, 31, 0.94); border-color: rgba(255, 255, 255, 0.1); }
+html[data-fl-look="aurora"] .fl-aurora-add .fl-add-foot .border-primary { border-color: rgba(255, 255, 255, 0.22); }
+html[data-fl-look="aurora"] .fl-aurora-add[data-entry="expense"] [data-tour="expense-save"] {
+  background-image: linear-gradient(135deg, #FFB38A, #ff5d8f); background-color: #ff8fa3; color: #1a0f14; box-shadow: 0 8px 22px rgba(255, 93, 143, 0.3);
+}
+/* the budget ring row inside the amount card */
+.fl-add-pulse { display: flex; align-items: center; gap: 12px; margin: 8px 12px 12px; padding: 8px 12px; border-radius: 16px; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.1); }
+.fl-add-pulse .r { position: relative; width: 52px; height: 52px; flex: none; }
+.fl-add-pulse svg { transform: rotate(-90deg); display: block; }
+.fl-add-pulse .r b { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font: 800 12px 'Sora', 'Work Sans', system-ui, sans-serif; }
+.fl-add-pulse .t { min-width: 0; font-size: 11px; font-weight: 700; color: #98A2C3; }
+.fl-add-pulse .t strong { display: block; font-size: 13px; font-weight: 800; color: #EEF2FF; }

@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { reportHomeStats } from '../lib/homeStats';
 import { useAuth } from '../context/AuthContext';
 import StreakCard, { type StreakSummary } from './StreakCard';
 import FriendStreakCard, { type FriendSummary } from './FriendStreakCard';
@@ -33,6 +34,15 @@ export default function StreaksPanel() {
   const saved = user ? recall(user.uid) : null;
   const [mine, setMineState] = useState<StreakSummary | null>(saved?.mine ?? null);
   const [friends, setFriendsState] = useState<FriendSummary | null>(saved?.friends ?? null);
+  useEffect(() => {
+    if (mine) reportHomeStats({ streak: { days: mine.shown, state: mine.state, freezes: mine.freezes, flame: mine.flame } });
+  }, [mine]);
+  // the Aurora streak tile opens the full streak card
+  useEffect(() => {
+    const on = () => setOpen((o) => !o); // the Aurora streak tile: one tap opens the card, the next tap folds it away
+    window.addEventListener('fl-open-streaks', on);
+    return () => window.removeEventListener('fl-open-streaks', on);
+  }, []);
   if (!user) return null;
   const setMine = (s: StreakSummary) => { setMineState(s); remember(user.uid, { mine: s }); };
   const setFriends = (s: FriendSummary) => { setFriendsState(s); remember(user.uid, { friends: s }); };
@@ -49,14 +59,14 @@ export default function StreaksPanel() {
 
   return (
     <div className="space-y-2">
-      {!open && !mine && <div aria-hidden className="w-full rounded-2xl bg-border-subtle/60 animate-pulse" style={{ height: BAR_HEIGHT }} />}
+      {!open && !mine && <div aria-hidden className="fl-au-hide w-full rounded-2xl bg-border-subtle/60 animate-pulse" style={{ height: BAR_HEIGHT }} />}
       {!open && mine && (
         <button
           type="button"
           onClick={() => setOpen(true)}
           aria-expanded={false}
           aria-label="Open streaks"
-          className={`w-full flex items-center gap-2 rounded-2xl px-3 py-2 text-left text-white shadow-sm active:scale-[0.99] transition-transform ${state === 'risk' ? 'ring-2 ring-orange-400' : ''}`}
+          className={`fl-au-hide w-full flex items-center gap-2 rounded-2xl px-3 py-2 text-left text-white shadow-sm active:scale-[0.99] transition-transform ${state === 'risk' ? 'ring-2 ring-orange-400' : ''}`}
           style={{ minHeight: BAR_HEIGHT, background: hot ? 'linear-gradient(135deg,#3a1208 0%,#7c2d12 55%,#9a3412 100%)' : state === 'frozen' ? 'linear-gradient(135deg,#0c4a6e 0%,#0284c7 100%)' : 'linear-gradient(135deg,#0d3b4e 0%,#1E3A8A 100%)' }}
         >
           <span className="shrink-0 overflow-visible" style={{ width: 24, height: 30 }}><StreakFlame state={state} size={24} flame={mine.flame} /></span>

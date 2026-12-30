@@ -216,7 +216,7 @@ export default function Navigation() {
             onPointerUp={() => { if (pressTimer.current) window.clearTimeout(pressTimer.current); }}
             onPointerLeave={() => { if (pressTimer.current) window.clearTimeout(pressTimer.current); }}
             onClick={(e) => { if (longPressed.current && (showMic || dial.count > 0)) { e.preventDefault(); longPressed.current = false; } else setDialOpen(false); }}
-            className="relative flex items-center gap-2 pl-4 pr-4 h-12 rounded-full bg-primary text-white font-bold text-sm shadow-lg active:scale-95 transition-transform select-none"
+            className="fl-fab relative flex items-center gap-2 pl-4 pr-4 h-12 rounded-full bg-primary text-white font-bold text-sm shadow-lg active:scale-95 transition-transform select-none"
             style={{ WebkitTouchCallout: 'none' } as React.CSSProperties}
             onContextMenu={(e) => { if (showMic) e.preventDefault(); }}
           >
@@ -239,7 +239,7 @@ export default function Navigation() {
           type="button"
           onClick={fab.onClick}
           data-tour={fab.tour}
-          className="fixed right-4 z-40 flex items-center gap-2 pl-4 pr-5 h-12 rounded-full bg-primary text-white font-bold text-sm shadow-lg active:scale-95 transition-transform"
+          className="fl-fab fixed right-4 z-40 flex items-center gap-2 pl-4 pr-5 h-12 rounded-full bg-primary text-white font-bold text-sm shadow-lg active:scale-95 transition-transform"
           style={{ bottom: 'calc(4rem + env(safe-area-inset-bottom) + 12px)' }}
         >
           <span className="text-lg leading-none">{fab.icon}</span>
@@ -261,7 +261,7 @@ export default function Navigation() {
           convention (but still above ordinary page content, which has no explicit z-index) fixes
           every current and future floating window at once, instead of bumping z-index on dozens
           of individual modals. */}
-      <nav className="fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-border-subtle flex flex-col z-30 pb-[env(safe-area-inset-bottom)]">
+      <nav className="fl-nav fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-border-subtle flex flex-col z-30 pb-[env(safe-area-inset-bottom)]">
         {/* Navigation Items Layer */}
         <div className="h-16 flex justify-around items-center">
           {links.map((link) => (

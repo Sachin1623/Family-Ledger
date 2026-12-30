@@ -21,6 +21,23 @@ export interface BroadcastTemplate {
 
 export const BROADCAST_TEMPLATES: BroadcastTemplate[] = [
   {
+    id: 'newlook',
+    label: 'New look + Expense Buckets',
+    emoji: '✨',
+    hint: 'Announces the new Aurora look, Expense Buckets and the faster Add screen. Three pictures; each opens the app.',
+    title: 'A fresh new look, and Expense Buckets ✨',
+    message: `FamilyLedger just got a makeover. 🎉
+
+✨ New look: dark, glowing Home with your budget, income and spending at a glance. You can switch back any time in Profile.
+👛 Expense Buckets: add your bank accounts, UPI wallets, cards and cash (Tools > Finance, or the new tile on Home). Pick a bucket when you add an expense and its balance stays up to date.
+⚡ Faster Add: your last group is ready, the amount is selected, with a time box, a one-tap split summary and "Paid from".
+
+Update the app and try it, then tell us what you think: ${FEEDBACK_URL}
+Team FamilyLedger`,
+    images: ['new-look.jpg', 'expense-buckets.jpg', 'add-expense.jpg'],
+    imageLinks: [FEEDBACK_URL, FEEDBACK_URL, FEEDBACK_URL],
+  },
+  {
     id: 'iphone',
     label: 'Now on iPhone',
     emoji: '🍎',

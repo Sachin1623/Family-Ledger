@@ -9,6 +9,7 @@ import { claimPoints } from '../lib/pointsApi';
 import { isDueOnDate, frequencyConfigFromFields } from '../lib/frequency';
 import { notifyGroupActivity } from '../lib/notifyGroupActivity';
 import { getCurrencySymbol } from '../lib/constants';
+import { reportHomeStats } from '../lib/homeStats';
 import { PaymentReminder, rings, dueDays } from '../lib/paymentReminders';
 import { canPay } from './PaymentRolePicker';
 
@@ -117,6 +118,14 @@ export default function TodayTile({ groupIds }: { groupIds: string[] }) {
   const dayWord = (day: string) => day === todayStr ? 'due today' : `due ${Math.round((new Date(`${todayStr}T00:00:00`).getTime() - new Date(`${day}T00:00:00`).getTime()) / 86400000)} days ago`;
   const total = payRows.length + dueToday.length + habits.length + overdue.length + lists.length + birthdays.length + pendingExp.length + autoExp.length;
   const doneCount = doneTasks.length + habits.filter((h: any) => h.done).length + payDone.length;
+  // the Aurora Home tiles and greeting show these numbers
+  reportHomeStats({ today: {
+    loading,
+    waiting: Math.max(0, total - doneCount),
+    overdue: overdue.length,
+    todo: dueToday.filter((t: any) => !t.done).length + habits.filter((h: any) => !h.done).length,
+    lists: lists.length,
+  } });
   if (loading || total === 0) return null; // nothing to do today: the tile stays out of the way
 
   const tick = async (todo: any, habit: boolean) => {

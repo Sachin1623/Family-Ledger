@@ -158,14 +158,333 @@ function Chips({ items }: { items: { label: string; value: number }[] }) {
   );
 }
 
+// ---- Premium feature usage — see /api/admin/analytics/premium-usage ----
+type Bucket = { label: string; value: number };
+type Counted = Metric & { users7: number; users30: number; buckets: Bucket[] };
+type SummaryRow = {
+  group: string; label: string; kind: 'used' | 'created';
+  peopleEver: number; people30: number; people7: number; uses30: number; uses7: number; avg30: number; heavy30: number;
+  tracked?: boolean; usesComplete?: boolean;
+};
+interface PremiumUsage {
+  generatedAt: string;
+  trackingSince: string | null;
+  registered: number;
+  summary: SummaryRow[];
+  receipts: { added: Counted; opened: Counted };
+  voice: { calls: Metric; understood: number; errors: number; byMonth: Bucket[]; people: Counted };
+  views: { trends: Counted; report: Counted; insights: Counted; weeklySummary: Counted };
+  recurring: {
+    rules: Metric & { buckets: Bucket[] };
+    active: number; autoAddOn: number; peopleWithAuto: number; autoRan30: number;
+    confirmations: Metric & { byStatus: Bucket[] };
+  };
+  goalsAccounts: {
+    goals: Metric & { buckets: Bucket[]; peopleWith2Plus: number; completed: number };
+    accounts: Metric & { buckets: Bucket[]; peopleWith2Plus: number; archived: number };
+    policies: Metric & { buckets: Bucket[]; peopleWith2Plus: number };
+  };
+}
+
+// People who used something at least `n` times in 30 days (buckets are "1 time / 2-4 / 5-9 / 10+"), i.e. who a free limit of n-1 would stop.
+const atLeast = (buckets: Bucket[], labels: string[]) => buckets.filter((b) => labels.includes(b.label)).reduce((a, b) => a + b.value, 0);
+
+function Section({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <section className="space-y-3">
+      <div>
+        <h2 className="text-lg font-black text-primary">{title}</h2>
+        {hint && <p className="text-[12px] text-text-muted">{hint}</p>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+// One row per feature: how many people, how often. Rows that only started counting with this version show a dash until they have data.
+function SummaryTable({ rows, registered, since }: { rows: SummaryRow[]; registered: number; since: string | null }) {
+  const pct = (n: number) => (registered ? `${((n / registered) * 100).toFixed(1)}%` : '');
+  const th = 'px-2 py-2 text-right font-bold whitespace-nowrap';
+  let lastGroup = '';
+  return (
+    <section className="bg-white rounded-2xl border border-border-subtle p-5 space-y-3">
+      <div>
+        <h2 className="text-lg font-black text-primary">Summary: every feature, by people and by how often</h2>
+        <p className="text-[12px] text-text-muted">
+          Of {fmt(registered)} registered users. "People" are distinct accounts; "uses" are opens or entries, or items created for the rows marked created.
+          {since ? ` Rows marked * were counted from ${since}.` : ' Rows marked * start counting once this version is live.'}
+        </p>
+      </div>
+      <div className="overflow-x-auto -mx-2">
+        <table className="min-w-[760px] w-full text-[12px] text-primary">
+          <thead>
+            <tr className="text-text-muted text-[10px] uppercase tracking-wider border-b border-border-subtle">
+              <th className="px-2 py-2 text-left font-bold">Feature</th>
+              <th className={th}>People ever</th>
+              <th className={th}>People, 30 days</th>
+              <th className={th}>% of users</th>
+              <th className={th}>People, 7 days</th>
+              <th className={th}>Uses, 30 days</th>
+              <th className={th}>Uses, 7 days</th>
+              <th className={th}>Per person, 30 days</th>
+              <th className={th}>Heavy (5+ in 30 days)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => {
+              const header = r.group !== lastGroup;
+              lastGroup = r.group;
+              const none = !!r.tracked && r.people30 === 0 && r.uses30 === 0;
+              const dash = (n: number) => (none ? '—' : fmt(n));
+              return (
+                <React.Fragment key={r.label}>
+                  {header && (
+                    <tr><td colSpan={9} className="px-2 pt-3 pb-1 text-[11px] font-black text-text-muted uppercase tracking-wider">{r.group}</td></tr>
+                  )}
+                  <tr className="border-b border-border-subtle/60">
+                    <td className="px-2 py-2 font-bold">{r.label}{r.tracked ? '*' : ''} <span className="text-[10px] font-normal text-text-muted">{r.kind === 'created' ? 'created' : 'used'}</span></td>
+                    <td className="px-2 py-2 text-right tabular-nums">{dash(r.peopleEver)}</td>
+                    <td className="px-2 py-2 text-right tabular-nums font-bold">{dash(r.people30)}</td>
+                    <td className="px-2 py-2 text-right tabular-nums text-text-muted">{none ? '—' : pct(r.people30)}</td>
+                    <td className="px-2 py-2 text-right tabular-nums">{dash(r.people7)}</td>
+                    <td className="px-2 py-2 text-right tabular-nums font-bold">{r.usesComplete ? fmt(r.uses30) : dash(r.uses30)}</td>
+                    <td className="px-2 py-2 text-right tabular-nums">{r.usesComplete ? fmt(r.uses7) : dash(r.uses7)}</td>
+                    <td className="px-2 py-2 text-right tabular-nums">{none || !r.people30 ? '—' : r.avg30.toFixed(1)}</td>
+                    <td className="px-2 py-2 text-right tabular-nums">{dash(r.heavy30)}</td>
+                  </tr>
+                </React.Fragment>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-[11px] text-text-muted">The voice row's uses are every recording sent (complete since 23 Oct); its people figures only cover the days since per-person counting began.</p>
+    </section>
+  );
+}
+
+// ---- Who could subscribe — see /api/admin/analytics/premium-potential ----
+interface PremiumPotential {
+  generatedAt: string;
+  registered: number;
+  active: { d7: number; d30: number; d90: number; never: number };
+  india: number;
+  platforms: Bucket[];
+  activeLogging: { atLeast1: number; atLeast3: number; atLeast10: number; atLeast30: number };
+  activeWithSignal: { any: number; twoOrMore: number };
+  tiers: { key: 'strong' | 'warm' | 'casual' | 'dormant'; label: string; rule: string; people: number }[];
+}
+// Guesses, not measurements: the share of each group that would end up subscribing (low / middle / high). Edit them to try your own.
+const DEFAULT_RATES: Record<string, [number, number, number]> = {
+  strong: [8, 12, 20],
+  warm: [2, 5, 8],
+  casual: [0.2, 0.5, 1],
+  dormant: [0, 0.1, 0.3],
+};
+
+function PotentialSubscribers() {
+  const [data, setData] = useState<PremiumPotential | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [rates, setRates] = useState(DEFAULT_RATES);
+  const [net, setNet] = useState(46); // net per subscriber a month: 70% on Rs 49 and 30% on Rs 99, after GST and the 15% store fee
+  const load = (refresh = false) => {
+    setLoading(true);
+    setErr(null);
+    adminGet(`/api/admin/analytics/premium-potential${refresh ? '?refresh=1' : ''}`)
+      .then((d) => { if (!d || !Array.isArray(d.tiers)) throw new Error('This report is not available from this server yet. It needs the latest version (restart the local server, or deploy).'); setData(d); })
+      .catch((e) => setErr(e.message))
+      .finally(() => setLoading(false));
+  };
+  useEffect(() => { load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
+
+  const setRate = (key: string, i: number, v: string) => {
+    const n = Math.max(0, Math.min(100, parseFloat(v) || 0));
+    setRates((r) => ({ ...r, [key]: r[key].map((x, j) => (j === i ? n : x)) as [number, number, number] }));
+  };
+  const people = (key: string) => data?.tiers.find((t) => t.key === key)?.people || 0;
+  const subs = (i: number) => (data ? data.tiers.reduce((a, t) => a + Math.round((t.people * (rates[t.key]?.[i] ?? 0)) / 100), 0) : 0);
+  const inr = (n: number) => `₹${inNum(Math.round(n))}`;
+  const pct = (n: number, of: number) => (of ? `${((n / of) * 100).toFixed(0)}%` : '');
+
+  return (
+    <section className="bg-white rounded-2xl border border-border-subtle p-5 space-y-4">
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <h2 className="text-lg font-black text-primary">Who could subscribe</h2>
+          <p className="text-[12px] text-text-muted">Every registered person placed in one of four groups by how much they use the app and the features that could become paid. The group sizes are counted; the conversion rates are guesses you can edit.</p>
+        </div>
+        <button onClick={() => load(true)} disabled={loading} className="text-[11px] font-bold text-primary underline disabled:opacity-50 shrink-0">{loading ? 'Loading…' : 'Refresh'}</button>
+      </div>
+      {err && <div className="p-3 bg-red-50 text-red-700 text-sm rounded-xl border border-red-200">{err}</div>}
+      {loading && !data && <p className="text-center text-text-muted py-6">Counting everyone… this reads every user, so it takes a few seconds.</p>}
+      {data && (
+        <>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <StatTile label="Registered" value={fmt(data.registered)} sub={`${pct(data.india, data.registered)} in India`} />
+            <StatTile label="Opened in 7 days" value={fmt(data.active.d7)} sub={`${pct(data.active.d7, data.registered)} of users`} />
+            <StatTile label="Opened in 30 days" value={fmt(data.active.d30)} sub={`${fmt(data.active.d90)} in 90 days`} />
+            <StatTile label="Added an expense, 30 days" value={fmt(data.activeLogging.atLeast1)} sub={`${fmt(data.activeLogging.atLeast10)} added 10 or more`} />
+          </div>
+          <Chips items={[
+            { label: '3+ expenses (active)', value: data.activeLogging.atLeast3 },
+            { label: '30+ expenses (active)', value: data.activeLogging.atLeast30 },
+            { label: 'Use a paid-style feature (active)', value: data.activeWithSignal.any },
+            { label: 'Use two or more (active)', value: data.activeWithSignal.twoOrMore },
+            ...data.platforms.map((p) => ({ label: p.label, value: p.value })),
+          ]} />
+
+          <div className="overflow-x-auto -mx-2">
+            <table className="min-w-[680px] w-full text-[12px] text-primary">
+              <thead>
+                <tr className="text-text-muted text-[10px] uppercase tracking-wider border-b border-border-subtle">
+                  <th className="px-2 py-2 text-left font-bold">Group</th>
+                  <th className="px-2 py-2 text-right font-bold">People</th>
+                  <th className="px-2 py-2 text-right font-bold">Chance to subscribe, % (low / middle / high)</th>
+                  <th className="px-2 py-2 text-right font-bold">Likely subscribers (low / middle / high)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.tiers.map((t) => (
+                  <tr key={t.key} className="border-b border-border-subtle/60 align-top">
+                    <td className="px-2 py-2"><span className="font-bold">{t.label}</span><span className="block text-[10px] text-text-muted max-w-[260px]">{t.rule}</span></td>
+                    <td className="px-2 py-2 text-right tabular-nums font-bold">{fmt(t.people)}</td>
+                    <td className="px-2 py-2 text-right">
+                      <span className="inline-flex gap-1">
+                        {[0, 1, 2].map((i) => (
+                          <input key={i} type="number" min={0} max={100} step={0.1} value={rates[t.key][i]} onChange={(e) => setRate(t.key, i, e.target.value)} aria-label={`${t.label} ${['low', 'middle', 'high'][i]} rate`} className="w-14 px-1.5 py-1 rounded-md border border-border-subtle text-right tabular-nums text-[12px]" />
+                        ))}
+                      </span>
+                    </td>
+                    <td className="px-2 py-2 text-right tabular-nums">{[0, 1, 2].map((i) => Math.round((t.people * rates[t.key][i]) / 100)).join(' / ')}</td>
+                  </tr>
+                ))}
+                <tr className="font-black">
+                  <td className="px-2 py-2">Total</td>
+                  <td className="px-2 py-2 text-right tabular-nums">{fmt(data.registered)}</td>
+                  <td className="px-2 py-2 text-right text-text-muted font-bold">{[0, 1, 2].map((i) => `${((subs(i) / (data.registered || 1)) * 100).toFixed(1)}%`).join(' / ')} of all users</td>
+                  <td className="px-2 py-2 text-right tabular-nums">{[0, 1, 2].map((i) => subs(i)).join(' / ')}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {['Low', 'Middle', 'High'].map((label, i) => (
+              <StatTile key={label} label={`${label}: subscribers`} value={fmt(subs(i))} sub={`about ${inr(subs(i) * net)} a month`} />
+            ))}
+          </div>
+          <label className="flex items-center gap-2 text-[12px] text-text-muted">
+            Net per subscriber a month, ₹
+            <input type="number" min={0} value={net} onChange={(e) => setNet(Math.max(0, parseFloat(e.target.value) || 0))} className="w-16 px-1.5 py-1 rounded-md border border-border-subtle text-right tabular-nums text-primary" />
+            <span>(46 = 70% on ₹49 and 30% on ₹99, after GST and the 15% store fee)</span>
+          </label>
+          <p className="text-[11px] text-text-muted">
+            "Paid-style feature" means one of: a receipt added, a recurring rule, an auto-add rule, an insurance policy, or two or more goals and accounts. Someone who opened the app but never added an expense counts as casual. {fmt(people('dormant'))} people have not opened the app in 30 days. Updated {fmtTime(data.generatedAt)}.
+          </p>
+        </>
+      )}
+    </section>
+  );
+}
+
+function PremiumUsagePanel({ data, since }: { data: PremiumUsage; since: string | null }) {
+  const r = data.receipts, v = data.voice, w = data.views, rc = data.recurring, ga = data.goalsAccounts;
+  const confirmed = rc.confirmations.byStatus;
+  const countedNote = since ? `Counted from ${since}. Earlier opens were not recorded.` : 'Counting starts once this version is live — nothing is recorded yet.';
+  const limit = (b: Bucket[], from: 'five' | 'ten') => atLeast(b, from === 'five' ? ['5-9 times', '10+ times'] : ['10+ times']);
+  return (
+    <div className="space-y-8">
+      <PotentialSubscribers />
+      <SummaryTable rows={data.summary} registered={data.registered} since={since} />
+      <Section title="1. Receipt scanning" hint="Shared PhonePe / Paytm / GPay receipts that were turned into an expense. Receipts only opened (not added) are counted from the date below.">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <StatTile label="Added from receipts" value={fmt(r.added.total)} sub={`${fmt(r.added.uniqueUsers || 0)} people ever`} />
+          <StatTile label="Last 30 days" value={fmt(r.added.daily.reduce((a, d) => a + d.value, 0))} sub={`${fmt(r.added.users30)} people`} />
+          <StatTile label="Last 7 days" value={fmt(r.added.last7)} sub={`${fmt(r.added.users7)} people`} />
+          <StatTile label="A limit of 5 a month would stop" value={fmt(limit(r.added.buckets, 'five'))} sub="people (of those using it)" />
+        </div>
+        <TrendCard title="Expenses added from a receipt" metric={r.added} color="#16A34A" extra={<div className="space-y-1"><p className="text-[11px] font-bold text-text-muted">People by receipts added in the last 30 days</p><Chips items={r.added.buckets} /></div>} />
+        <TrendCard title="Receipts opened" metric={r.opened} color="#0f4761" note={countedNote} extra={<p className="text-[11px] text-text-muted">Opened but not added tells you how often the receipt reader is used and the person walks away.</p>} />
+      </Section>
+
+      <Section title="2. Voice add-expense" hint="Every time the voice recording was sent to be understood. Daily totals go back to when server counting began; who made them is counted from the date below.">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <StatTile label="Voice entries, total" value={fmt(v.calls.total)} sub={`${fmt(v.calls.last7)} last 7 days`} />
+          <StatTile label="Understood" value={v.calls.total ? `${Math.round((v.understood / v.calls.total) * 100)}%` : '—'} sub={`${fmt(v.understood)} of ${fmt(v.calls.total)}`} />
+          <StatTile label="Errors" value={fmt(v.errors)} sub="could not be processed" />
+          <StatTile label="People, last 30 days" value={since ? fmt(v.people.users30) : '—'} sub={since ? 'who used it' : 'not counted yet'} />
+        </div>
+        <TrendCard title="Voice entries" metric={v.calls} color="#7C3AED" note="Counts every recording sent, including ones that could not be understood." extra={<div className="space-y-1"><p className="text-[11px] font-bold text-text-muted">By month</p><Chips items={v.byMonth} /></div>} />
+        <section className="bg-white rounded-2xl border border-border-subtle p-5 space-y-2">
+          <h3 className="font-bold text-primary">People by voice entries in the last 30 days</h3>
+          <p className="text-[11px] text-text-muted">{countedNote}</p>
+          {v.people.users30 > 0 ? (
+            <>
+              <Chips items={v.people.buckets} />
+              <p className="text-[12px] text-text-muted">A limit of 10 a month would stop {fmt(limit(v.people.buckets, 'ten'))} of {fmt(v.people.users30)} people who used it.</p>
+            </>
+          ) : <p className="text-[12px] text-text-muted">No per-person data yet.</p>}
+        </section>
+      </Section>
+
+      <Section title="3. Reports and trends" hint="How often the screens that could become paid are opened. Only phones where analytics is allowed are counted (so not the iPhone app).">
+        <p className="text-[11px] text-text-muted">{countedNote}</p>
+        {([
+          ['Trends (a group\'s analysis)', w.trends, '#0f4761'],
+          ['Report (a group\'s expense list)', w.report, '#16A34A'],
+          ['Insights (the Insights tab)', w.insights, '#7C3AED'],
+          ['Weekly summary', w.weeklySummary, '#F59E0B'],
+        ] as const).map(([title, m, color]) => (
+          <React.Fragment key={title}><TrendCard title={title} metric={m} color={color} extra={
+            <div className="space-y-1">
+              <p className="text-[11px] text-text-muted">{fmt(m.users7)} people in the last 7 days · {fmt(m.users30)} in the last 30</p>
+              <Chips items={m.buckets} />
+            </div>
+          } /></React.Fragment>
+        ))}
+      </Section>
+
+      <Section title="4. Recurring and auto-added expenses" hint="Recurring rules people set up, and the confirmations the app asks for when one comes due. Full history, from the database.">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <StatTile label="Recurring rules" value={fmt(rc.rules.total)} sub={`${fmt(rc.rules.uniqueUsers || 0)} people · ${fmt(rc.active)} active`} />
+          <StatTile label="Set to add by itself" value={fmt(rc.autoAddOn)} sub={`${fmt(rc.peopleWithAuto)} people`} />
+          <StatTile label="Auto-added, last 30 days" value={fmt(rc.autoRan30)} sub="rules that added an expense" />
+          <StatTile label="Confirmations asked" value={fmt(rc.confirmations.total)} sub={`${fmt(rc.confirmations.uniqueUsers || 0)} people, last 30 days`} />
+        </div>
+        <TrendCard title="Recurring rules created" metric={rc.rules} color="#0f4761" extra={<div className="space-y-1"><p className="text-[11px] font-bold text-text-muted">People by number of rules</p><Chips items={rc.rules.buckets} /></div>} />
+        <TrendCard title="Confirmations asked (a due expense waiting for a yes)" metric={rc.confirmations} color="#F59E0B" extra={<div className="space-y-1"><p className="text-[11px] font-bold text-text-muted">What happened to them</p><Chips items={confirmed} /></div>} />
+      </Section>
+
+      <Section title="5. Goals, accounts and insurance policies" hint="How many each person holds — this is where a free limit of one or two would bite. Full history, from the database.">
+        {([
+          ['Goals', ga.goals, '#16A34A', `${fmt(ga.goals.completed)} completed`],
+          ['Accounts', ga.accounts, '#7C3AED', `${fmt(ga.accounts.archived)} archived`],
+          ['Insurance policies', ga.policies, '#0f4761', ''],
+        ] as const).map(([title, m, color, note]) => (
+          <React.Fragment key={title}><TrendCard title={title} metric={m} color={color} extra={
+            <div className="space-y-1">
+              <p className="text-[11px] text-text-muted">{fmt(m.uniqueUsers || 0)} people have at least one · {fmt(m.peopleWith2Plus)} have two or more{note ? ` · ${note}` : ''}</p>
+              <p className="text-[11px] font-bold text-text-muted">People by how many they have</p>
+              <Chips items={m.buckets} />
+            </div>
+          } /></React.Fragment>
+        ))}
+      </Section>
+    </div>
+  );
+}
+
 export default function AdminAnalytics() {
-  const [tab, setTab] = useState<'summary' | 'goals' | 'finance' | 'productivity' | 'health' | 'splits' | 'usage' | 'games'>('summary');
+  const [tab, setTab] = useState<'summary' | 'premium' | 'goals' | 'finance' | 'productivity' | 'health' | 'splits' | 'usage' | 'games'>('summary');
   const [gameTrends, setGameTrends] = useState<GameTrends | null>(null);
   const [funnel, setFunnel] = useState<{ days: { date: string; events: Record<string, number>; errors: Record<string, number> }[] } | null>(null);
   const [gameTrendsLoading, setGameTrendsLoading] = useState(false);
   const [gameMetric, setGameMetric] = useState<'users' | 'games' | 'hours'>('hours');
   const [product, setProduct] = useState<ProductStats | null>(null);
   const [productLoading, setProductLoading] = useState(true);
+  const [premium, setPremium] = useState<PremiumUsage | null>(null);
+  const [premiumLoading, setPremiumLoading] = useState(false);
   const [topGroups, setTopGroups] = useState<TopEntry[]>([]);
   const [topUsers, setTopUsers] = useState<TopEntry[]>([]);
   const [trend, setTrend] = useState<TrendPoint[]>([]);
@@ -189,8 +508,21 @@ export default function AdminAnalytics() {
   useEffect(() => {
     if (tab === 'usage' && !funnel) adminGet('/api/admin/analytics/funnel').then(setFunnel).catch(() => setFunnel({ days: [] }));
     if (tab === 'games' && !gameTrends && !gameTrendsLoading) loadGameTrends();
+    if (tab === 'premium' && !premium && !premiumLoading) loadPremium();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab]);
+
+  const loadPremium = (refresh = false) => {
+    setPremiumLoading(true);
+    adminGet(`/api/admin/analytics/premium-usage${refresh ? '?refresh=1' : ''}`)
+      .then((data) => {
+        // A server that does not have this report yet answers with the web page instead of data.
+        if (!data || !data.receipts || !data.voice) throw new Error('Premium usage is not available from this server yet. It needs the latest version (restart the local server, or deploy).');
+        setPremium(data);
+      })
+      .catch((err) => setError(err.message))
+      .finally(() => setPremiumLoading(false));
+  };
 
   const loadProduct = (refresh = false) => {
     setProductLoading(true);
@@ -232,6 +564,7 @@ export default function AdminAnalytics() {
 
   const TABS = [
     ['summary', 'Summary'],
+    ['premium', 'Premium features'],
     ['goals', 'Goals & Accounts'],
     ['finance', 'Finance Tools'],
     ['productivity', 'Productivity'],
@@ -289,7 +622,7 @@ export default function AdminAnalytics() {
         ))}
       </div>
 
-      {tab !== 'usage' && tab !== 'games' && (
+      {tab !== 'usage' && tab !== 'games' && tab !== 'premium' && (
         <div className="flex items-center justify-between text-[11px] text-text-muted">
           <span>{product ? `Updated ${fmtTime(product.generatedAt)} · days are IST, a "week" is a rolling 7 days` : ''}</span>
           <button onClick={() => loadProduct(true)} disabled={productLoading} className="font-bold text-primary underline disabled:opacity-50">
@@ -297,7 +630,21 @@ export default function AdminAnalytics() {
           </button>
         </div>
       )}
-      {tab !== 'usage' && productLoading && !product && <p className="text-center text-text-muted py-10">Loading…</p>}
+      {tab !== 'usage' && tab !== 'premium' && productLoading && !product && <p className="text-center text-text-muted py-10">Loading…</p>}
+
+      {/* ---------------- Premium features ---------------- */}
+      {tab === 'premium' && (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between text-[11px] text-text-muted">
+            <span>{premium ? `Updated ${fmtTime(premium.generatedAt)} · days are IST, a "week" is a rolling 7 days` : ''}</span>
+            <button onClick={() => loadPremium(true)} disabled={premiumLoading} className="font-bold text-primary underline disabled:opacity-50">
+              {premiumLoading ? 'Loading…' : 'Refresh'}
+            </button>
+          </div>
+          {premiumLoading && !premium && <p className="text-center text-text-muted py-10">Loading…</p>}
+          {premium && <PremiumUsagePanel data={premium} since={premium.trackingSince} />}
+        </div>
+      )}
 
       {/* ---------------- Summary ---------------- */}
       {tab === 'summary' && product && (

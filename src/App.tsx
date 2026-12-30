@@ -9,6 +9,7 @@ import { setNavigateFn } from './lib/navigationRef';
 import { getParentPath } from './lib/navigationParents';
 import { consumeModalBackHandler } from './lib/modalBackHandler';
 import { trackPageView } from './lib/firebase';
+import { trackUsage, usageEventForPath } from './lib/usage';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { NotificationProvider } from './context/NotificationContext';
 import { ShopModeProvider } from './context/ShopModeContext';
@@ -51,6 +52,8 @@ const WeeklySummary = lazyScreen(() => import('./screens/WeeklySummary'));
 const RecurringExpenses = lazyScreen(() => import('./screens/RecurringExpenses'));
 const RecurringApprovals = lazyScreen(() => import('./screens/RecurringApprovals'));
 const ToDoList = lazyScreen(() => import('./screens/ToDoList'));
+const ExpenseBuckets = lazyScreen(() => import('./screens/ExpenseBuckets'));
+const ExpenseBucketLog = lazyScreen(() => import('./screens/ExpenseBucketLog'));
 const Calculator = lazyScreen(() => import('./screens/Calculator'));
 const FinancialCalculators = lazyScreen(() => import('./screens/FinancialCalculators'));
 const GamesHub = lazyScreen(() => import('./screens/games/GamesHub'));
@@ -311,6 +314,16 @@ const GameRouteKey = ({ children }: { children: React.ReactNode }) => {
   return <React.Fragment key={gameId}>{children}</React.Fragment>;
 };
 
+// Counts opens of the screens that could become paid features (Trends, Report, Insights, weekly summary, shared receipt) for the admin screen.
+const UsageTracker = () => {
+  const { pathname } = useLocation();
+  React.useEffect(() => {
+    const event = usageEventForPath(pathname);
+    if (event) void trackUsage(event);
+  }, [pathname]);
+  return null;
+};
+
 const AuthenticatedLayout = ({ children }: { children: React.ReactNode }) => {
   const { user, loading } = useAuth();
 
@@ -334,6 +347,7 @@ export default function App() {
       <FabActionProvider>
         <Router>
           <NavigationBridge />
+          <UsageTracker />
           <ReceiptShareBridge />
           <PointsToastBridge />
           <PointsFlyAnimation />
@@ -412,6 +426,8 @@ export default function App() {
               <Route path="/recurring-approvals" element={<AuthenticatedLayout><RecurringApprovals /></AuthenticatedLayout>} />
               <Route path="/alarms" element={<AuthenticatedLayout><AlarmsHub /></AuthenticatedLayout>} />
               <Route path="/todo" element={<AuthenticatedLayout><ToDoList /></AuthenticatedLayout>} />
+              <Route path="/buckets" element={<AuthenticatedLayout><ExpenseBuckets /></AuthenticatedLayout>} />
+              <Route path="/buckets/log" element={<AuthenticatedLayout><ExpenseBucketLog /></AuthenticatedLayout>} />
               <Route path="/chat" element={<AuthenticatedLayout><MembersChat /></AuthenticatedLayout>} />
               <Route path="/friends" element={<AuthenticatedLayout><Friends /></AuthenticatedLayout>} />
               <Route path="/progress" element={<AuthenticatedLayout><MyProgress /></AuthenticatedLayout>} />

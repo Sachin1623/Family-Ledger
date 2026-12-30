@@ -32,6 +32,7 @@ const TOOL_CATEGORIES: { key: string; label: string; tools: ToolEntry[] }[] = [
     key: 'finance',
     label: 'Finance',
     tools: [
+      { to: '/buckets', favKey: 'expense-buckets', icon: '👛', titleKey: 'tools.buckets', descKey: 'tools.bucketsDesc' },
       { to: '/expense-reminders', favKey: 'expense-reminders', icon: '🔔', titleKey: 'tools.expenseReminders', descKey: 'tools.expenseRemindersDesc' },
       { to: '/personal-loans', favKey: 'personal-loans', icon: '🤝', titleKey: 'tools.personalLoans', descKey: 'tools.personalLoansDesc' },
       { to: '/policies', favKey: 'policy-vault', icon: '🛡️', titleKey: 'tools.policyVault', descKey: 'tools.policyVaultDesc' },

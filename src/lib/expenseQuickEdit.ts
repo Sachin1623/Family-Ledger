@@ -3,6 +3,7 @@ import { db } from './firebase';
 import { updateGlobalStats } from '../services/statsService';
 import { notifyGroupActivity } from './notifyGroupActivity';
 import { getCurrencySymbol } from './constants';
+import { adjustBucketEntry, reverseBucketEntry } from './expenseBuckets';
 
 // One-field changes made straight from the expense pop-up (amount, category, group, delete), without opening the full edit window.
 // Each mirrors what the edit window's Save / Delete does for that one change: group totals, the activity log, the global stats and the
@@ -17,6 +18,7 @@ const now = () => new Date().toISOString();
 
 export async function changeCategory(exp: any, category: string, actor: Actor) {
   await updateDoc(doc(db, 'expenses', exp.id), { category, updatedAt: now() });
+  void adjustBucketEntry(exp, { category });
   notifyGroupActivity({ groupId: exp.groupId, action: 'updated', description: exp.description, amount: exp.amount, actorName: actor.name });
 }
 
@@ -49,6 +51,7 @@ export async function changeAmount(exp: any, newAmount: number, actor: Actor) {
       createdAt: now(),
     });
   });
+  void adjustBucketEntry(exp, { amount: newAmount });
   if (exp.type !== 'income') await updateGlobalStats({ amount: newAmount - exp.amount });
   notifyGroupActivity({ groupId: exp.groupId, action: 'updated', description: exp.description, amount: newAmount, actorName: actor.name });
 }
@@ -83,6 +86,7 @@ export async function moveToGroup(exp: any, target: any, newCategory: string, ac
       createdAt: now(),
     });
   });
+  void adjustBucketEntry(exp, { groupId: target.id, groupName: target.name, category: newCategory });
   notifyGroupActivity({ groupId: target.id, action: 'updated', description: exp.description, amount: exp.amount, actorName: actor.name });
 }
 
@@ -101,6 +105,7 @@ export async function deleteExpense(exp: any, actor: Actor) {
       createdAt: now(),
     });
   });
+  await reverseBucketEntry(exp);
   if (exp.type !== 'income') await updateGlobalStats({ expenses: -1, amount: -exp.amount });
   notifyGroupActivity({ groupId: exp.groupId, action: 'deleted', description: exp.description, amount: exp.amount, actorName: actor.name });
 }
