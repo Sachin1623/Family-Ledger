@@ -100,17 +100,18 @@ html[data-fl-bg] #route-scroll .min-h-dvh.bg-surface {
   background-color: transparent;
 }
 
-/* Cards, sheets, the header and the bottom bar take the chosen colour. Photos, avatars, inputs and anything marked
+/* Classic look only: the Aurora look has its own dark cards, so a chosen background colour must never recolour them (that left light text on pale cards).
+   Cards, sheets, the header and the bottom bar take the chosen colour. Photos, avatars, inputs and anything marked
    data-keep-white stay white. Fully round things (avatars, dots) are not touched, only rounded boxes and bars. */
-html[data-fl-cards] .bg-white:is(.rounded-lg, .rounded-xl, .rounded-2xl, .rounded-3xl, [class*="rounded-t-"], [class*="rounded-[2"], header, nav):not(input):not(textarea):not(select):not(img):not(canvas):not(svg):not([data-keep-white]):not([data-keep-white] *),
-html[data-fl-cards] :is(header, nav).bg-white:not([data-keep-white]) {
+html[data-fl-look="classic"][data-fl-cards] .bg-white:is(.rounded-lg, .rounded-xl, .rounded-2xl, .rounded-3xl, [class*="rounded-t-"], [class*="rounded-[2"], header, nav):not(input):not(textarea):not(select):not(img):not(canvas):not(svg):not([data-keep-white]):not([data-keep-white] *),
+html[data-fl-look="classic"][data-fl-cards] :is(header, nav).bg-white:not([data-keep-white]) {
   background-color: var(--fl-card);
 }
-html[data-fl-cards] nav[class*="bg-white/"] {
+html[data-fl-look="classic"][data-fl-cards] nav[class*="bg-white/"] {
   background-color: color-mix(in srgb, var(--fl-card) 95%, transparent);
 }
 /* glass: on the page itself the card is see-through so the pattern shows; pop-ups (fixed layers) stay solid */
-html[data-fl-cards="glass"] #route-scroll .bg-white:is(.rounded-xl, .rounded-2xl, .rounded-3xl):not(input):not(textarea):not(select):not(img):not([data-keep-white]):not([data-keep-white] *):not(.fixed *) {
+html[data-fl-look="classic"][data-fl-cards="glass"] #route-scroll .bg-white:is(.rounded-xl, .rounded-2xl, .rounded-3xl):not(input):not(textarea):not(select):not(img):not([data-keep-white]):not([data-keep-white] *):not(.fixed *) {
   background-color: var(--fl-card-glass);
 }
 
