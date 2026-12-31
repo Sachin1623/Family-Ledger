@@ -419,3 +419,13 @@ html[data-fl-look="aurora"] .fl-aurora-home .fixed.inset-0[class*="bg-[#f6f9fb]"
 /* the small pick-one pop-ups inside the expense quick view (amount, category, move to group) must be solid, not see-through glass */
 html[data-fl-look="aurora"] .fl-aurora-sheet .fl-pop-sheet { background-color: #121a30 !important; border-top: 1px solid rgba(255, 255, 255, 0.14); box-shadow: 0 -12px 30px rgba(0, 0, 0, 0.5); }
 html[data-fl-look="aurora"] .fl-aurora-sheet .fl-pop-sheet button:not(.p-1) { border-color: rgba(255, 255, 255, 0.12); }
+
+/* Any pop-up panel opened from an Aurora page (bottom sheets, dialogs, pickers) is solid, never see-through glass: the panel is the white box that sits
+   directly in a dimmed full-screen layer, or any sheet-shaped white box inside a fixed layer. Cards inside the panel stay glass on top of it. */
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add, .fl-aurora-sheet) :is(.fixed, .absolute.inset-0, [class*="bg-black/"]) > .bg-white,
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add, .fl-aurora-sheet) :is(.fixed, .absolute.inset-0, [class*="bg-black/"]) > :is(div, form) > .bg-white:is([class*="rounded-t-"], .shadow-2xl, .shadow-xl),
+html[data-fl-look="aurora"] :is(.fl-aurora-home, .fl-aurora-add, .fl-aurora-sheet) .fixed .bg-white:is([class*="rounded-t-"], .shadow-2xl, .shadow-xl) {
+  background-color: #121a30 !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  box-shadow: 0 -12px 34px rgba(0, 0, 0, 0.55) !important;
+}
