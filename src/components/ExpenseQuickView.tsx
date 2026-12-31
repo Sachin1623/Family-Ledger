@@ -358,7 +358,7 @@ export default function ExpenseQuickView({
 
           {popup && (
             <div className="absolute inset-0 z-10 flex items-end justify-center bg-black/40" onClick={() => !busy && setPopup(null)}>
-              <div className="w-full bg-white rounded-t-3xl max-h-[80%] overflow-y-auto p-5 space-y-3" onClick={(e) => e.stopPropagation()}>
+              <div className="fl-pop-sheet w-full bg-white rounded-t-3xl max-h-[80%] overflow-y-auto p-5 space-y-3" onClick={(e) => e.stopPropagation()}>
                 <div className="flex items-center justify-between">
                   <p className="text-xs font-black uppercase tracking-wider text-text-muted">
                     {popup === 'amount' ? 'Change amount' : popup === 'category' ? 'Choose category' : 'Move to group'}
