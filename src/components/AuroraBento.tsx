@@ -55,6 +55,9 @@ export default function AuroraBento() {
   const [selCat, setSelCat] = useState<string | null>(null);
   const { buckets } = useBuckets(user?.uid);
   useEffect(() => { resetHomeStats(); }, [user?.uid]);
+  // The rings and the buckets can be folded away; the choice is remembered on this phone.
+  const [collapsed, setCollapsed] = useState(() => { try { return localStorage.getItem('fl_bento_collapsed') === '1'; } catch { return false; } });
+  const toggleCollapsed = () => setCollapsed((c) => { const n = !c; try { localStorage.setItem('fl_bento_collapsed', n ? '1' : '0'); } catch { /* ignore */ } return n; });
   if (look !== 'aurora') return null;
 
   const t = s.today;
@@ -128,6 +131,16 @@ export default function AuroraBento() {
 
   return (
     <div className="fl-bento" aria-label="Your day at a glance">
+      <button type="button" className="fl-bento-toggle" aria-expanded={!collapsed} onClick={toggleCollapsed}>
+        <span className="fl-bento-toggle-t">Budget &amp; buckets</span>
+        {collapsed && <span className="fl-bento-toggle-s">
+          {hasRing && pct != null ? `${Math.round(pct)}% of budget` : hasRing ? money(totSpent) + ' spent' : ''}
+          {hasRing && buckets.length > 0 ? ' · ' : ''}
+          {buckets.length > 0 ? `${bkMoney(bkHave)} available` : ''}
+        </span>}
+        <span className="material-symbols-outlined">{collapsed ? 'expand_more' : 'expand_less'}</span>
+      </button>
+      {!collapsed && <>
       <div className="fl-tile fl-tile-ring">
         <div className="fl-ring-half" role="button" tabIndex={0} aria-label="Budget this month"
           onClick={used.length === 1 ? open(`/groups/${first.id}`) : () => setPicking(true)}
@@ -220,6 +233,7 @@ export default function AuroraBento() {
           </>
         )}
       </div>
+      </>}
 
       <button type="button" className="fl-tile fl-tile-warn" onClick={open('/todo?from=home')}>
         <span className="fl-tile-k">OVERDUE</span>

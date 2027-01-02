@@ -232,6 +232,10 @@ html[data-fl-look="aurora"] .fl-au-hide { display: none; }
 }
 .fl-ring-k { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .fl-ring-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fl-bento-toggle { grid-column: span 2; display: flex; align-items: center; gap: 8px; padding: 2px 6px; background: none; border: 0; color: #98A2C3; font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; cursor: pointer; text-align: left; }
+.fl-bento-toggle-t { flex: none; }
+.fl-bento-toggle-s { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #5EEAD4; letter-spacing: 0; text-transform: none; font-size: 12px; }
+.fl-bento-toggle .material-symbols-outlined { margin-left: auto; font-size: 20px; }
 .fl-tile-buckets { grid-column: span 2; cursor: pointer; gap: 2px; }
 .fl-bk-go { font-size: 11px; font-weight: 800; color: #5EEAD4; flex: none; }
 .fl-bk-main { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-top: 4px; }

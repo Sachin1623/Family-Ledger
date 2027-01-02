@@ -921,8 +921,8 @@ function GroupCard({ groupId, index, isFirst, tileState, onToggleCollapse, highl
     if (spendClassificationFilter) {
       filtered = filtered.filter((e: any) => e.type !== 'income' && getCategoryClassification(group, e.category) === spendClassificationFilter);
     }
-    // Newest first by the entry's own date (the base list is by when it was added), so month headings stay in order.
-    if (isEventList) filtered = [...filtered].sort((a: any, b: any) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+    // Newest first by the entry's own date (the base list is by when it was added, which stays the tie-break for the same day).
+    filtered = [...filtered].sort((a: any, b: any) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
     return filtered;
   }, [expenses, monthKey, spendMemberFilter, spendClassificationFilter, group, isEventList, eventOldestLoadedKey]);
   const previousMonthKey = useMemo(() => {
